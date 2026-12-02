@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#10191e);--ink:light-dark(#121212,#e9eef1);--mute:light-dark(#55606a,#9aa8b2);--rule:light-dark(#d5dde2,#2a3a44);--panel:light-dark(#e3ecf0,#17252d);--red:light-dark(#e3120b,#ff5a4f);--slate:light-dark(#2e6f8e,#6fb3d4);--green:light-dark(#14803c,#4fcf7d);--amber:light-dark(#9a6700,#e3b341)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,3.5vw,48px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.alt{background:var(--panel)}
+.wrap{max-width:1180px;margin:0 auto}
+h1,h2{font-family:"Source Serif 4",Georgia,serif;font-weight:600;line-height:1.1;letter-spacing:-.02em;margin:0}
+h1{font-size:clamp(32px,4.4vw,48px);max-width:36ch}
+h2{font-size:clamp(24px,2.6vw,30px);margin-bottom:12px}
+h3{font-size:17px;margin:0 0 6px}
+p{margin:0 0 12px;max-width:72ch}
+a{color:var(--slate)}
+.tab{display:inline-block;background:var(--red);color:#fff;font-weight:700;font-size:clamp(15px,1.8vw,19px);padding:5px 14px;margin-bottom:16px;letter-spacing:.01em}
+.lead{font-size:18px;color:var(--mute);margin-top:12px;max-width:100ch}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));border-top:1px solid var(--ink);margin-top:22px}
+.kpis div{padding:10px 14px 4px 0}
+.kpis b{display:block;font-family:"Source Serif 4",serif;font-size:28px;line-height:1.1}
+.kpis span{font-size:13px;color:var(--mute)}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px;align-items:start}
+.fig{background:#fff;border:1px solid var(--rule);border-radius:6px;padding:8px;overflow-x:auto}
+.fig img{display:block;width:100%;min-width:560px}
+.cap{font-size:13px;color:var(--mute);margin-top:6px}
+.note{font-size:13px;color:var(--mute);margin-top:8px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px 10px 8px 0;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-size:13px;color:var(--mute);font-weight:600;border-bottom:1px solid var(--ink)}
+code{font-size:13px;background:var(--panel);padding:1px 4px;border-radius:3px;overflow-wrap:anywhere}
+.alt code{background:var(--bg)}
+pre{background:var(--panel);padding:14px;border-radius:6px;font-size:13px;line-height:1.5;overflow-x:auto;margin:0}
+.alt pre{background:var(--bg)}
+ul,ol{padding-left:20px;margin:0}
+li{margin-bottom:5px;max-width:72ch}
+.new{list-style:none;padding:0;margin-top:14px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 24px}
+.new li{font-size:15px;border-left:3px solid var(--green);padding-left:10px}
+.tagv{display:inline-block;font-size:12px;padding:3px 8px;border-radius:4px;color:#fff;white-space:nowrap;font-weight:600}
+.v-WINNER{background:var(--green)}.v-LOSER{background:var(--red)}.v-INSIGNIFICANT{background:var(--amber)}.v-CONTINUE{background:#64748b}
+.num{white-space:nowrap;font-variant-numeric:tabular-nums}
+.toc{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:4px 20px;border-top:1px solid var(--ink);padding-top:10px;margin:12px 0 16px}
+.toc a{color:var(--ink);text-decoration:none;font-size:15px;padding:4px 0;border-bottom:1px solid var(--rule);display:flex;justify-content:space-between;gap:8px}
+.toc a b{color:var(--slate);margin-right:6px}.toc a span+span{color:var(--mute);font-size:13px}
+.spec{background:var(--bg);border:1px solid var(--rule);border-radius:6px;padding:0 18px;margin-bottom:12px}
+.spec[open]{padding-bottom:14px}
+.spec summary{cursor:pointer;padding:12px 0;font-family:"Source Serif 4",Georgia,serif;font-size:20px;font-weight:600}
+.spec summary b{color:var(--slate);margin-right:6px}
+.spec .who{display:block;font:500 13px Inter,sans-serif;color:var(--mute);margin-top:2px}
+.spec h4{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--mute);margin:14px 0 6px}
+.spec li,.spec p{font-size:15px}
+.spec pre{margin-top:10px}
+.alt .spec pre,.alt .spec code{background:var(--panel)}
+.ba{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border:1px solid var(--rule);border-radius:6px;overflow:hidden}
+.ba>div{padding:8px 14px}.ba>div:first-child{background:var(--panel)}
+.ba>div:last-child{border-left:3px solid var(--green)}
+.ba p{margin:0}.ba b{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--mute);margin-bottom:2px}
+.ac li::marker{content:"✓  ";color:var(--green)}
+.wait{text-decoration:none;display:inline-block;border:1px solid var(--amber);color:var(--amber);font-size:12px;font-weight:600;padding:0 6px;border-radius:3px;white-space:nowrap}
+[id]:target{scroll-margin-top:16px;background:color-mix(in srgb,var(--amber) 18%,transparent)}
+.team{list-style:none;padding:0;margin:0 0 18px;display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.team li{background:var(--bg);border:1px solid var(--rule);border-radius:6px;padding:10px 14px}
+.team b{display:block;font-size:17px}.team span{color:var(--mute);font-size:14px}
+.oq{margin-top:12px;border-left:3px solid var(--amber);padding:2px 0 2px 14px}.oq h4{color:var(--amber);margin-top:4px}
+.prs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.prcard{border:1px solid var(--rule);border-radius:6px;padding:16px 18px;background:var(--bg)}
+.prcard li{font-size:15px}
+.pr-set{border-style:solid}
+.pr{font-size:13px;color:var(--slate);border:1px dashed var(--slate);border-radius:4px;padding:2px 8px;text-decoration:none}
+@media(max-width:800px){.grid2,.prs,.new{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.ba{grid-template-columns:minmax(0,1fr)}.ba>div:last-child{border-left:0;border-top:3px solid var(--green)}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--rule)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:2px 0}.stack td::before{content:attr(data-l);font-weight:600;color:var(--mute)}}
+.done{display:inline-block;background:var(--green);color:#fff;font:600 12px Inter,sans-serif;padding:2px 8px;border-radius:4px;margin-left:8px;vertical-align:middle}
+.proof{margin-top:12px;border-left:3px solid var(--green);padding:2px 0 2px 14px}.proof h4{color:var(--green);margin-top:4px}.proof li{overflow-wrap:anywhere}
+.asm{margin-top:12px;border-left:3px solid var(--slate);padding:2px 0 2px 14px}.asm h4{color:var(--slate);margin-top:4px}
+.st{display:inline-block;color:#fff;font:600 12px Inter,sans-serif;padding:2px 8px;border-radius:4px;margin-left:8px;vertical-align:middle;white-space:nowrap}
+.st-todo{background:#64748b}.st-wip{background:var(--slate)}.st-review{background:var(--amber)}.st-blocked{background:var(--red)}
+.dep{margin-top:12px;border-left:3px solid var(--red);padding:2px 0 2px 14px}.dep h4{color:var(--red);margin-top:4px}
+.blk{display:inline-block;background:var(--red);color:#fff;font-size:12px;padding:0 6px;border-radius:3px;margin-right:4px}
+.in,.out{padding-left:0;list-style:none}.in li,.out li{border-left:3px solid var(--green);padding-left:10px}.out li{border-left-color:var(--mute);color:var(--mute)}
+.val{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:14px}.val>div{background:var(--bg);border:1px solid var(--rule);border-top:3px solid var(--green);border-radius:6px;padding:12px 16px}.val>div:nth-child(2){border-top-color:var(--slate)}.val>div:nth-child(3){border-top-color:var(--amber)}.val h3{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--mute)}.val p{font-size:15px;margin:0}
+.owner{margin-left:14px;font-weight:600;font-size:clamp(15px,1.8vw,19px);vertical-align:middle}.owner .drv{margin:0 6px 0 0}
+.ans{margin-top:8px;border-left:3px solid var(--slate);padding:2px 0 2px 12px;font-size:14px}.ans b{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--mute)}.ans span{color:var(--mute)}
+.drv{display:inline-block;background:var(--ink);color:var(--bg);font:600 11px Inter,sans-serif;text-transform:uppercase;letter-spacing:.05em;padding:1px 6px;border-radius:3px;margin-left:6px;vertical-align:middle}
+.refs li{overflow-wrap:anywhere}.refs b{color:var(--slate);margin-right:6px}
+</style>
+<title>Short Page Name</title>
+</head><body>
+
+<!-- HERO: the epic key, a headline that states the outcome, a lead, 4 tiles -->
+<section class="band"><div class="wrap">
+  <span class="tab">INV-1234 · Epic name</span><span class="owner"><span class="drv">Driver</span> Ali</span> <!-- the epic key and name: big, red, first thing on the page -->
+  <h1>Headline that states the outcome</h1>
+  <p class="lead">Two or three short sentences: what changes and for whom.</p>
+  <div class="kpis">
+    <div><b>+20%</b><span>the goal</span></div>
+    <div><b>2 / 5</b><span>tasks done</span></div>
+    <div><b>3 repos</b><span>the size of the change</span></div>
+    <div><b>1 blocker</b><span><a href="#task-3">Task 3</a>, waits for another team</span></div>
+  </div>
+</div></section>
+
+<!-- BUSINESS VALUE: three cards: Why we do it, What we gain, If we do nothing -->
+<section class="band alt"><div class="wrap">
+  <h2>Business value</h2>
+  <div class="val">
+    <div><h3>The problem</h3><p>Who has the pain today, in one or two sentences.</p></div>
+    <div><h3>What we gain</h3><p>The business result and the metric that moves.</p></div>
+    <div><h3>If we do nothing</h3><p>The cost or the risk of waiting.</p></div>
+  </div>
+</div></section>
+
+<!-- BIG PICTURE: diagrams in .fig with a caption, then the epic before/after -->
+<section class="band"><div class="wrap">
+  <h2>The big picture</h2>
+  <div class="fig"><img src="img/before-after.png" alt="Describe the picture" style="min-width:0"></div><p class="cap">Red steps need a person. Green steps run by themselves.</p>
+  <div class="ba" style="margin-top:20px"><div><b>Before</b><p>What happens today, for the user.</p></div>
+  <div><b>After</b><p>What happens after the epic, for the user.</p></div></div>
+</div></section>
+
+<!-- ARCHITECTURE: only when parts are new or changed -->
+<section class="band alt"><div class="wrap">
+  <h2>Architecture: green is new</h2>
+  <div class="fig"><img src="img/architecture.png" alt="Describe the picture"></div>
+  <ul class="new">
+    <li><b>New thing</b> does one job (<a href="#task-1">Task 1</a>).</li>
+    <li><b>Changed thing</b> now also does this (<a href="#task-2">Task 2</a>).</li>
+  </ul>
+</div></section>
+
+<!-- SCOPE: in and out -->
+<section class="band"><div class="wrap grid2">
+  <div><h2>In scope</h2><ul class="in">
+    <li>One thing the epic does.</li>
+  </ul></div>
+  <div><h2>Out of scope</h2><ul class="out">
+    <li>One thing the epic does not do. Later in INV-1300 (<a href="#r4">[R4]</a>).</li>
+  </ul></div>
+</div></section>
+
+<!-- DEPENDENCIES: what the epic needs from outside the team: UX, Data, another team. One row each -->
+<section class="band alt"><div class="wrap">
+  <h2>Dependencies</h2>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Needs</th><th>From</th><th>For</th></tr></thead>
+    <tbody>
+      <tr><td data-l="Needs">What we need, in one line</td><td data-l="From"><b>UX</b>, <b>Data</b> or another team</td><td data-l="For"><a href="#task-1">Task 1</a></td></tr>
+    </tbody>
+  </table></div>
+</div></section>
+
+<!-- WHO DOES WHAT: OPTIONAL. Use only when the user names several people. Drop it for a single driver -->
+<section class="band"><div class="wrap">
+  <h2>Who does what</h2>
+  <ul class="team">
+    <li><b>Marcus</b><span>PM</span></li>
+    <li><b>Ali</b><span>BE and FE engineer</span></li>
+    <li><b>Manuel</b><span>DevOps engineer</span></li>
+    <li><b>Aneta</b><span>FE engineer</span></li>
+    <li><b>Nick</b><span>BE engineer</span></li>
+    <li><b>Yasaman</b><span>QA</span></li>
+  </ul>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Task</th><th>Repo</th><th>Assignee</th><th>Status</th><th>PR</th></tr></thead>
+    <tbody>
+      <tr><td data-l="Task"><a href="#task-1">Task 1</a> Task name</td><td data-l="Repo"><code>repo-be</code></td><td data-l="Assignee"><b>Nick</b></td><td data-l="Status"><span class="done">Done</span></td><td data-l="PR"><a href="#pr-be">#121</a></td></tr>
+      <tr><td data-l="Task"><a href="#task-2">Task 2</a> Task name</td><td data-l="Repo"><code>repo-be</code></td><td data-l="Assignee"><b>Ali</b></td><td data-l="Status"><span class="st st-review">In review</span></td><td data-l="PR"><a href="#pr-be">#123</a></td></tr>
+      <tr><td data-l="Task"><a href="#task-3">Task 3</a> Task name</td><td data-l="Repo"><code>repo-fe</code></td><td data-l="Assignee"><b>Aneta</b></td><td data-l="Status"><span class="st st-blocked">Blocked</span></td><td data-l="PR">none yet</td></tr>
+    </tbody>
+  </table></div>
+</div></section>
+
+<!-- TASKS: a toc, then one open <details class="spec"> per task -->
+<section class="band alt"><div class="wrap">
+  <h2>Tasks</h2>
+  <p>N tasks. Each task has the change, the acceptance criteria and the proof.</p>
+  <div class="toc">
+    <a href="#task-1"><span><b>Task 1</b>Task name <span class="done">Done</span></span><span>Nick</span></a>
+    <a href="#task-2"><span><b>Task 2</b>Task name <span class="st st-review">In review</span></span><span>Ali</span></a>
+    <a href="#task-3"><span><b>Task 3</b>Task name <span class="st st-blocked">Blocked</span></span><span>Aneta</span></a>
+  </div>
+
+  <details class="spec" id="task-1" open><summary><b>Task 1</b> Task name <span class="done">Done</span> <span class="who">Nick · BE · <code>repo-be</code> · <a href="#r1">INV-1235</a></span></summary>
+    <div class="ba"><div><b>Before</b><p>What happens today.</p></div>
+    <div><b>After</b><p>What happens after the change.</p></div></div>
+    <h4>Acceptance criteria</h4><ul class="ac">
+      <li>One checkable sentence.</li>
+    </ul>
+    <h4>Scenarios</h4>
+    <div class="scroll"><table class="stack">
+      <thead><tr><th>#</th><th>Condition A</th><th>Condition B</th><th>Result</th></tr></thead>
+      <tbody>
+        <tr><td data-l="#">1</td><td data-l="Condition A">yes</td><td data-l="Condition B">any</td><td data-l="Result"><b class="tagv v-WINNER">SEND</b></td></tr>
+        <tr><td data-l="#">2</td><td data-l="Condition A">no</td><td data-l="Condition B">yes</td><td data-l="Result"><b class="tagv v-INSIGNIFICANT">DELAY</b></td></tr>
+        <tr><td data-l="#">3</td><td data-l="Condition A">no</td><td data-l="Condition B">no</td><td data-l="Result"><b class="tagv v-LOSER">SKIP</b></td></tr>
+      </tbody>
+    </table></div>
+    <div class="asm"><h4>Assumptions</h4><ol>
+      <li><b>Short name:</b> the assumption.</li>
+    </ol></div>
+    <div class="dep"><h4>Dependencies and blockers</h4><ul>
+      <li>Needs the new field from <a href="#task-2">Task 2</a> before the release.</li>
+    </ul></div>
+    <div class="oq"><h4>Open questions</h4><ol>
+      <li id="q1"><b>Q-1:</b> the question. Marcus answers.<div class="ans"><b>Answer</b><span>Write the answer in a comment here.</span></div></li>
+    </ol></div>
+    <div class="proof"><h4>Proof</h4><ul>
+      <li><b>PR:</b> <a href="#">repo-be #121 · merged</a></li>
+      <li><b>AWS dev:</b> <a href="#">Lambda name</a> · <a href="#">logs</a> · <a href="#">table name</a> · <a href="#">SSM parameter</a></li>
+      <li><b>UI:</b> <a href="#">page in Control Center on dev</a> · <a href="#">UI design</a></li>
+      <li><b>Test:</b> Yasaman ran the <a href="#">manual test cases</a> on test. All pass.</li>
+    </ul><p class="note">Checked on D Mon YYYY: what you saw.</p></div>
+  </details>
+
+  <details class="spec" id="task-2" open><summary><b>Task 2</b> Task name <span class="st st-review">In review</span> <span class="who">Ali · BE · <code>repo-be</code> · <a href="#r5">INV-1236</a></span></summary>
+    <div class="ba"><div><b>Before</b><p>What happens today.</p></div>
+    <div><b>After</b><p>What happens after the change.</p></div></div>
+    <h4>Acceptance criteria</h4><ul class="ac">
+      <li>One checkable sentence.</li>
+    </ul>
+    <div class="proof"><h4>Proof</h4><ul>
+      <li><b>PR:</b> <a href="#">repo-be #123 · open</a></li>
+    </ul></div>
+  </details>
+
+  <details class="spec" id="task-3" open><summary><b>Task 3</b> Task name <span class="st st-blocked">Blocked</span> <span class="who">Aneta · FE (Control Center) · <code>repo-fe</code> · <a href="#r2">INV-1237</a></span></summary>
+    <div class="ba"><div><b>Before</b><p>What happens today.</p></div>
+    <div><b>After</b><p>What happens after the change.</p></div></div>
+    <h4>Acceptance criteria</h4><ul class="ac">
+      <li>One checkable sentence.</li>
+    </ul>
+    <div class="dep"><h4>Dependencies and blockers</h4><ul>
+      <li><b class="blk">Blocker</b> Team X releases the new endpoint. Owner: Team X. Asked on D Mon YYYY (<a href="#r3">[R3]</a>).</li>
+    </ul></div>
+    <div class="proof"><h4>Proof</h4><ul>
+      <li><b>PR:</b> none yet.</li>
+    </ul></div>
+  </details>
+</div></section>
+
+<!-- RISKS AND DECISIONS: two columns -->
+<section class="band"><div class="wrap grid2">
+  <div><h2>Risks</h2><ul>
+    <li><b>The risk.</b> Why we accept it, or how we limit it.</li>
+  </ul></div>
+  <div><h2>Decisions</h2><ul>
+    <li id="q2"><b>Q-2: The question?</b> Decided on D Mon YYYY by Marcus: the answer.</li>
+  </ul></div>
+</div></section>
+
+<!-- LATER -->
+<section class="band alt"><div class="wrap">
+  <h2>Later</h2><ul>
+    <li><b>Next step:</b> one sentence.</li>
+  </ul>
+</div></section>
+
+<!-- PULL REQUESTS: one card per repo, each PR with the tasks it carries -->
+<section class="band"><div class="wrap">
+  <h2>Pull requests</h2>
+  <div class="prs">
+    <div class="prcard" id="pr-be"><h3>BE · <code>repo-be</code></h3>
+      <p><a class="pr pr-set" href="#">#121 · merged</a> <a class="pr" href="#">#123 · open</a></p>
+      <ul><li>#121: <a href="#task-1">Task 1</a> (Nick)</li><li>#123: <a href="#task-2">Task 2</a> (Ali)</li></ul></div>
+    <div class="prcard" id="pr-fe"><h3>FE (Control Center) · <code>repo-fe</code></h3>
+      <p><span class="pr">no PR yet</span></p>
+      <ul><li><a href="#task-3">Task 3</a> (Aneta)</li></ul></div>
+  </div>
+</div></section>
+
+<!-- ENVIRONMENTS: where to see the change, one row per stage -->
+<section class="band alt"><div class="wrap">
+  <h2>Environments</h2>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Stage</th><th>Control Center</th><th>Employee Portal</th><th>AWS</th></tr></thead>
+    <tbody>
+      <tr><td data-l="Stage">dev</td><td data-l="Control Center"><a href="#">page</a></td><td data-l="Employee Portal"><a href="https://employees-integr.trustedshops.com">page</a></td><td data-l="AWS"><a href="#">Lambda</a> · <a href="#">table</a></td></tr>
+      <tr><td data-l="Stage">test</td><td data-l="Control Center"><a href="#">page</a></td><td data-l="Employee Portal"><a href="#">page</a></td><td data-l="AWS"><a href="#">Lambda</a></td></tr>
+      <tr><td data-l="Stage">prod</td><td data-l="Control Center"><a href="#">page</a></td><td data-l="Employee Portal"><a href="#">page</a></td><td data-l="AWS"><a href="#">Lambda</a></td></tr>
+    </tbody>
+  </table></div>
+</div></section>
+
+<!-- REFERENCES: always last. Every external link, with an id to cite it -->
+<section class="band"><div class="wrap">
+  <h2>References</h2><ol class="refs">
+    <li id="r1"><b>R1</b><a href="#">INV-1235</a>, the Jira ticket of <a href="#task-1">Task 1</a></li>
+    <li id="r2"><b>R2</b><a href="#">INV-1237</a>, the Jira ticket of <a href="#task-3">Task 3</a></li>
+    <li id="r3"><b>R3</b><a href="#">Slack thread with Team X</a>, the blocker of <a href="#task-3">Task 3</a></li>
+    <li id="r4"><b>R4</b><a href="#">INV-1300</a>, the later epic for the out-of-scope items</li>
+    <li id="r5"><b>R5</b><a href="#">INV-1236</a>, the Jira ticket of <a href="#task-2">Task 2</a></li>
+  </ol>
+</div></section>
+
+</body></html>
