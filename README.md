@@ -56,6 +56,7 @@ Skills sit in group folders; `update.sh` links each one into `~/.claude/skills/`
 | [diagrams](skills/visuals/diagrams/SKILL.md) | Draws technical diagrams (architecture with AWS icons, message chains, sequence, ER, state, flow) as SVG and PNG with Mermaid and D2, plain or hand-drawn (whiteboard style), for PRs and docs |
 | [explain](skills/visuals/explain/SKILL.md) | Builds a one-page brief that explains a feature to developers, testers and a PM: scope, architecture (D2, whiteboard style), flow and states (Mermaid), a decision table, rules with test examples, open questions |
 | [mindmap](skills/visuals/mindmap/SKILL.md) | Turns a Markdown outline into an interactive mind map (HTML) and a PNG with markmap, for topic trees and study maps |
+| [movie-deck](skills/visuals/movie-deck/SKILL.md) | Builds a movie-themed HTML slide deck as an Artifact: dark field with soft glows and scan lines, six pastel themes, a gate-vs-guardrail picture and a rolling film-credits ending |
 
 ### Dev
 
