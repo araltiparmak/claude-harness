@@ -10,6 +10,19 @@ Load a thing only where it is used. Scope order, from cheapest to most expensive
 2. Installed for one project (`--scope project` or `local`).
 3. Installed for the user (every session pays).
 
+## Checklist
+
+Run through it on a new machine, and again every few months.
+
+- [ ] Keep Claude Code current. The native installer updates itself unless `DISABLE_AUTOUPDATER` is set (`claude doctor` shows `Auto-updates: enabled`); `claude update` updates now. Releases cut tokens (MCP tools, for example, now load as names, and a tool's schema only when Claude calls it), but they also add built-in plugins. After an update, open `/plugin`, tab Built-in, and turn off what you do not use, such as `cc-plugin-easel` (a tool that draws charts) or `cc-plugin-plugin-authoring` (a skill for writing mods): `/plugin disable <name>@builtin`.
+- [ ] Run `/context-report` and remove what it lists as unused, in the place its last lines name for that kind.
+- [ ] Turn off the claude.ai skills you never use, for example `docx` and `pptx` if you never make Office files: `"skillOverrides": {"docx": "off", "pptx": "off"}`. Claude Code stops loading them; claude.ai chats keep them. Keep `computer-use` and the browser skills if Claude should use the desktop or a browser.
+- [ ] Turn off the claude.ai connectors Claude Code does not need: `"deniedMcpServers": [{"serverName": "claude.ai Gmail"}]`, with the name `/mcp` shows. The connector stays in claude.ai chats. `"disableClaudeAiConnectors": true` turns off all of them; `/mcp` turns one off in one project.
+- [ ] Look for an MCP server that loads twice: one service from two places, each adding its own tools. For example, a plugin that brings the GitHub MCP server, plus the same server added by hand with `claude mcp add`; or the Notion connector from claude.ai, plus a local Notion server. In `/mcp` or `/context-report`, that shows as two entries for one service. Keep one.
+- [ ] Move a skill only one project uses into that project's `.claude/skills`.
+- [ ] Keep `CLAUDE.md` files in parent folders (such as `~/dev/CLAUDE.md`) short: every project below them reads them on every turn.
+- [ ] Disable a project plugin in a project that does not use it.
+
 ## Plugins
 
 - Install with project scope unless every project uses the plugin: `claude plugin install <name> --scope project` from the project folder.
@@ -29,15 +42,16 @@ An MCP server adds all of its tool names to every session; a CLI costs nothing u
 Connectors and plugins synced from the claude.ai account load in every session.
 
 - A synced plugin turns off with `claude plugin disable <name>@synced --scope user`. That writes `"<name>@synced": false` into the live settings, so copy it into `enabledPlugins` in `claude/settings.json` before the next `update.sh`.
-- A connector (Gmail, Drive, Notion, ...) turns off only at claude.ai under Settings → Connectors, or per session with `/mcp`.
+- A connector (Gmail, Drive, Notion, ...) turns off for Claude Code with `{"serverName": "claude.ai <Name>"}` under `deniedMcpServers`, and stays in claude.ai chats. Disconnecting it on claude.ai (Settings → Connectors) removes it there too.
 
 ## Skills
 
 Each skill puts its `description` into every session.
 
+- `skillOverrides` in the settings turns a skill off without touching its files: `"off"` hides it, `"user-invocable-only"` keeps `/name` but hides it from Claude, `"name-only"` drops the description. It covers your own and claude.ai skills, not plugin skills.
 - Keep one trigger phrase per distinct case and cut the synonyms. A description too short to fire costs more than its tokens.
 - Add `disable-model-invocation: true` only to skills you always type by name: their description stays out of context, and Claude never starts them on its own.
-- List only the skills you use in `external-skills.yaml`, and delete the line of a skill that never fires. `scripts/eliminate.py` lists the skills, plugins and MCP servers no session used, and removes the ones you pick.
+- List only the skills you use in `external-skills.yaml`, and delete the line of a skill that never fires. `/context-report` lists the skills, plugins and MCP servers no session used, and where to remove each.
 
 ## Instructions
 
@@ -55,6 +69,7 @@ Each skill puts its `description` into every session.
 
 ## Habits
 
+- Start Claude Code in the project folder, not a parent folder or `~`. Only that project's `CLAUDE.md`, skills, settings, plugins and MCP servers load, Claude does not have to search for the project, and its searches cover fewer files.
 - `/clear` between unrelated tasks, `/compact` with a focus note before the context is full.
 - A subagent for broad searches and noisy output; only its summary returns.
 

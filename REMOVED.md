@@ -1,6 +1,6 @@
 # Removed
 
-Things taken out of this repo that may come back. Each one is still in git at commit `cb72212`; the command under it brings the files back. After a restore, do the steps listed with it, then run `scripts/check.sh` and `scripts/update.sh`.
+Things taken out of this repo that may come back. Each one is still in git at the commit its command names; the command brings the files back. After a restore, do the steps listed with it, then run `scripts/check.sh` and `scripts/update.sh`.
 
 ## visual-check skill
 
@@ -23,6 +23,17 @@ git checkout cb72212 -- skills/dev/verify .claude/verify
 
 - Add its row to the Dev table in `README.md`.
 - Add the hook to the `Stop` list in `claude/settings.json`: `python3 $HOME/.claude/skills/verify/stop-hook.py`.
+
+## explain skill
+
+Built a one-page brief that explained a feature to developers, testers and a PM: scope, architecture, flow and state diagrams, a decision table, rules with examples and open questions, as one HTML file. Removed because the epic page covers the same ground and is the one in use.
+
+```bash
+git checkout 632c9fb -- skills/visuals/explain
+```
+
+- Move it into a group folder (`skills/work/` holds the diagram skill now) and point the `render=` line of its `scripts/build.sh` at `skills/work/diagram/scripts/render.sh`.
+- Add its row to the README skill table.
 
 ## diagrams: page.sh
 

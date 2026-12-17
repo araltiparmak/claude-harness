@@ -1,19 +1,13 @@
 #!/usr/bin/env bash
 # Render a diagram source to PNG (and SVG where the tool supports it).
 # Usage: render.sh <file.mmd|.d2|.html> [out-dir]   (out-dir defaults to ./diagrams-out)
+# Ends with check.sh: a <name>.preview.png to read, and one line per problem it found.
 set -euo pipefail
 
 # The mermaid-cli release npx runs when mmdc is not installed. Pinned so a new or
 # compromised release never runs unreviewed; to update, check the changelog and
 # change the number: https://github.com/mermaid-js/mermaid-cli/releases
 MERMAID_CLI_VERSION="12.2.0"
-
-src="${1:?usage: render.sh <file.mmd|.d2|.html> [out-dir]}"
-out="${2:-diagrams-out}"
-mkdir -p "$out"; out="$(cd "$out" && pwd)"
-base="$(basename "${src%.*}")"
-ext="${src##*.}"
-here="$(cd -P "$(dirname "$0")" && pwd -P)"   # physical path: the skill is symlinked into ~/.claude/skills
 
 find_chrome() {
   for c in "${CHROME:-}" \
@@ -25,10 +19,20 @@ find_chrome() {
   echo "no Chrome/Edge found: set CHROME=/path/to/browser" >&2; exit 1
 }
 
+[[ "${1:-}" == --find-chrome ]] && { find_chrome; exit 0; }   # check.sh asks for the browser here
+
+src="${1:?usage: render.sh <file.mmd|.d2|.html> [out-dir]}"
+out="${2:-diagrams-out}"
+mkdir -p "$out"; out="$(cd "$out" && pwd)"
+base="$(basename "${src%.*}")"
+ext="${src##*.}"
+here="$(cd -P "$(dirname "$0")" && pwd -P)"   # physical path: the skill is symlinked into ~/.claude/skills
+tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT   # mktemp -d: the same on macOS and Linux
+
 case "$ext" in
   mmd)
     chrome="$(find_chrome)"
-    cfg="$(mktemp -d)/puppeteer.json"   # mktemp -d: the same on macOS and Linux
+    cfg="$tmp/puppeteer.json"
     printf '{"executablePath":"%s","args":["--no-sandbox"]}' "$chrome" > "$cfg"
     if command -v mmdc >/dev/null 2>&1; then mm=(mmdc); else mm=(npx -y "@mermaid-js/mermaid-cli@$MERMAID_CLI_VERSION"); fi
     PUPPETEER_SKIP_DOWNLOAD=1 "${mm[@]}" -p "$cfg" -i "$src" -o "$out/$base.png" -s 2 -b white
@@ -45,7 +49,7 @@ case "$ext" in
     # ICONS/ in the source stands for the local icon folder: fetch once, then work offline.
     if grep -q 'ICONS/' "$src"; then
       "$here/fetch-icons.sh" >&2
-      d2src="$(mktemp -d)/$base.d2"
+      d2src="$tmp/$base.d2"
       sed "s|ICONS/|$here/../icons/|g" "$src" > "$d2src"
     fi
     sketch=(); [[ -n "${SKETCH:-}" ]] && sketch=(--sketch)   # SKETCH=1: hand-drawn look
@@ -75,4 +79,6 @@ if [[ -n "${w:-}" ]]; then
   echo "size $w x $h ($ratio:1)"
   awk -v r="$ratio" 'BEGIN { exit !(r > 3) }' && echo "WIDE wider than 3:1; only a gantt or timeline may reach 4:1"
 fi
+# Labels and the preview to read; an HTML source has no SVG, so its PNG is read as it is.
+[[ -f "$out/$base.svg" ]] && "$here/check.sh" "$out/$base.svg" "$out/$base.preview.png"
 exit 0
