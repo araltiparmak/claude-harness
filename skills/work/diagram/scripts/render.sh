@@ -1,19 +1,13 @@
 #!/usr/bin/env bash
 # Render a diagram source to PNG (and SVG where the tool supports it).
 # Usage: render.sh <file.mmd|.d2|.html> [out-dir]   (out-dir defaults to ./diagrams-out)
+# Ends with check.sh: a <name>.preview.png to read, and one line per problem it found.
 set -euo pipefail
 
 # The mermaid-cli release npx runs when mmdc is not installed. Pinned so a new or
 # compromised release never runs unreviewed; to update, check the changelog and
 # change the number: https://github.com/mermaid-js/mermaid-cli/releases
 MERMAID_CLI_VERSION="12.2.0"
-
-src="${1:?usage: render.sh <file.mmd|.d2|.html> [out-dir]}"
-out="${2:-diagrams-out}"
-mkdir -p "$out"; out="$(cd "$out" && pwd)"
-base="$(basename "${src%.*}")"
-ext="${src##*.}"
-here="$(cd -P "$(dirname "$0")" && pwd -P)"   # physical path: the skill is symlinked into ~/.claude/skills
 
 find_chrome() {
   for c in "${CHROME:-}" \
@@ -24,6 +18,15 @@ find_chrome() {
   done
   echo "no Chrome/Edge found: set CHROME=/path/to/browser" >&2; exit 1
 }
+
+[[ "${1:-}" == --find-chrome ]] && { find_chrome; exit 0; }   # check.sh asks for the browser here
+
+src="${1:?usage: render.sh <file.mmd|.d2|.html> [out-dir]}"
+out="${2:-diagrams-out}"
+mkdir -p "$out"; out="$(cd "$out" && pwd)"
+base="$(basename "${src%.*}")"
+ext="${src##*.}"
+here="$(cd -P "$(dirname "$0")" && pwd -P)"   # physical path: the skill is symlinked into ~/.claude/skills
 
 case "$ext" in
   mmd)
@@ -75,4 +78,6 @@ if [[ -n "${w:-}" ]]; then
   echo "size $w x $h ($ratio:1)"
   awk -v r="$ratio" 'BEGIN { exit !(r > 3) }' && echo "WIDE wider than 3:1; only a gantt or timeline may reach 4:1"
 fi
+# Labels and the preview to read; an HTML source has no SVG, so its PNG is read as it is.
+[[ -f "$out/$base.svg" ]] && "$here/check.sh" "$out/$base.svg" "$out/$base.preview.png"
 exit 0

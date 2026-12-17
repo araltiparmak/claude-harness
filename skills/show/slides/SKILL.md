@@ -1,9 +1,9 @@
 ---
-name: deck
+name: slides
 description: Builds presentation decks as PNG slides, or a presentable HTML page from a JSON spec, for a company-wide audience, in a data style (results, KPIs, trends, before/after, next steps) or a bold style (one message per slide on a bright solid colour). Use when the user wants a presentation, slides or a deck, a bold or colourful deck, or a single slide or visual that shows results and numbers.
 ---
 
-# Decks
+# Slides
 
 You write the content as a JSON spec; `scripts/slides.mjs` owns layout, charts, color, numbers formatting and export. Never hand-build slide HTML.
 

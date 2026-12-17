@@ -14,7 +14,7 @@ while IFS=$'\t' read -r name path; do
   [[ -n "$name" ]] || continue
   [[ -s "$dest/$name.svg" ]] && continue
   tmp="$dest/$name.tmp"
-  if curl -fsS "$base$path.svg" -o "$tmp" 2>/dev/null && head -c 400 "$tmp" | grep -q '<svg'; then
+  if curl -fsS "$base$path.svg" -o "$tmp" 2>/dev/null && grep -q '<svg' < <(head -c 400 "$tmp"); then
     mv "$tmp" "$dest/$name.svg"
   else
     rm -f "$tmp"; echo "failed: $name ($path)" >&2; failed=1

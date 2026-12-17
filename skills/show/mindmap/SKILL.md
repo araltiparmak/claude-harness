@@ -1,20 +1,20 @@
 ---
 name: mindmap
-description: Turns a Markdown outline into an interactive mind map (self-contained HTML) and a PNG with markmap. Use when the user asks for a mind map, markmap, a topic tree, a study or learning map, or a visual summary of notes or a Markdown document. Flows, sequences and architecture belong to the diagrams skill.
+description: Turns a Markdown outline into an interactive mind map (self-contained HTML) and a PNG with markmap. Use when the user asks for a mind map, markmap, a topic tree, a study or learning map, or a visual summary of notes or a Markdown document. Flows, sequences and architecture belong to the diagram skill.
 ---
 
 # Mindmap
 
-A mind map is a tree. Write the tree as a Markdown outline, render it with `scripts/render.sh`, look at the PNG, fix, repeat. The `.md` source is the deliverable alongside the image: it stays editable and diffable.
+A mind map is a tree. Write the tree as a Markdown outline, render it with `scripts/render.sh`, look at the preview, fix, repeat. The `.md` source is the deliverable alongside the image: it stays editable and diffable.
 
-Content with arrows, order or cycles is a `diagrams` job.
+Content with arrows, order or cycles is a `diagram` job.
 
 ## Steps
 
 1. Check Node and Chrome exist (`command -v node`). `markmap-cli` runs through `npx` with no install. Chrome or Edge is needed for the PNG only.
 2. Write the outline to `mindmap-out/<name>.md` in the project, or the scratchpad when the user wants a throwaway.
-3. Run `scripts/render.sh <source.md> [out-dir]`. It writes `<name>.html` (interactive, works offline) and `<name>.png`.
-4. Read the PNG. Done means: the map is drawn (not blank), every label legible, the branches balanced, nothing clipped. Fix and re-render until that holds.
+3. Run `scripts/render.sh <source.md> [out-dir]`. It writes `<name>.html` (interactive, works offline), `<name>.png` and `<name>.preview.png` (the same map 1000 px wide).
+4. Read the preview, not the PNG: it costs about half the tokens and shows the map at the size a reader sees it. Done means: the map is drawn (not blank), every label legible, the branches balanced, nothing clipped. Fix and re-render until that holds.
 5. Report the paths of the HTML, the PNG and the source.
 
 ## Writing the outline

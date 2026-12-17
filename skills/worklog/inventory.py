@@ -5,7 +5,7 @@ plugin's skills, agents and commands, an MCP server's tool names and instruction
 them. A skill with disable-model-invocation: true adds nothing and is left out. A server the newest transcript did
 not load (a local one of another project) has no cost (None).
 
-worklog.py reads it for the Misc box; claude-harness's scripts/eliminate.py reads it to remove items.
+worklog.py reads it for the Misc box; the context-report skill next to it reads it for its report.
 """
 import json
 import re

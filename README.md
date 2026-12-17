@@ -47,14 +47,20 @@ flowchart LR
 
 Skills sit in group folders; `update.sh` links each one into `~/.claude/skills/` by its own name. A folder with a `SKILL.md` is a skill, a folder without one is a group.
 
-### Visuals
+### Work
 
 | Skill | What it does |
 |---|---|
-| [deck](skills/visuals/deck/SKILL.md) | Builds presentation decks (PNG slides or a presentable HTML page) from a JSON spec for a company-wide audience: summary, KPIs, trends, before and after, next steps, or bold one-message slides on bright colour |
-| [diagrams](skills/visuals/diagrams/SKILL.md) | Draws technical diagrams (architecture with AWS icons, message chains, sequence, ER, state, flow) as SVG and PNG with Mermaid and D2, plain or hand-drawn (whiteboard style), for PRs and docs |
-| [explain](skills/visuals/explain/SKILL.md) | Builds a one-page brief that explains a feature to developers, testers and a PM: scope, architecture (D2, whiteboard style), flow and states (Mermaid), a decision table, rules with test examples, open questions |
-| [mindmap](skills/visuals/mindmap/SKILL.md) | Turns a Markdown outline into an interactive mind map (HTML) and a PNG with markmap, for topic trees and study maps |
+| [diagram](skills/work/diagram/SKILL.md) | Draws technical diagrams (architecture with AWS icons, message chains, sequence, ER, state, flow) as SVG and PNG with Mermaid and D2, plain or hand-drawn (whiteboard style), for PRs and docs |
+| [epic-page](skills/work/epic-page/SKILL.md) | The house style for epic and ticket Artifact pages: hero with epic tag and driver, business value, big picture, tasks with acceptance criteria, dependencies, decisions, open questions with answer boxes, PRs and references |
+
+### Show
+
+| Skill | What it does |
+|---|---|
+| [mindmap](skills/show/mindmap/SKILL.md) | Turns a Markdown outline into an interactive mind map (HTML) and a PNG with markmap, for topic trees and study maps |
+| [slides](skills/show/slides/SKILL.md) | Builds presentation decks (PNG slides or a presentable HTML page) from a JSON spec for a company-wide audience: summary, KPIs, trends, before and after, next steps, or bold one-message slides on bright colour |
+| [trailer](skills/show/trailer/SKILL.md) | Builds a movie-themed HTML slide deck as an Artifact: dark field with soft glows and scan lines, six pastel themes, a gate-vs-guardrail picture and a rolling film-credits ending |
 
 ### Dev
 
@@ -69,6 +75,12 @@ Skills sit in group folders; `update.sh` links each one into `~/.claude/skills/`
 | Skill | What it does |
 |---|---|
 | [worklog](skills/worklog/SKILL.md) | Measures how you use Claude Code (tips, tokens, context, session quality, the most expensive sessions) and what the work was (Jira tickets with outcomes, time and cost, pull requests, reviews), from a `SessionEnd` ledger; `share` writes a page without costs (user-invoked: `/worklog`) |
+
+### Context report
+
+| Skill | What it does |
+|---|---|
+| [context-report](skills/context-report/SKILL.md) | Reports every skill, plugin and MCP server that loads into each session, with its token cost, how often recent sessions used it and where to turn it off; marks items added in the last 14 days as `new`, and changes nothing. Needs the `worklog` skill next to it (user-invoked: `/context-report`) |
 
 ### Todo
 
@@ -100,9 +112,7 @@ A second skills repo is optional: point `PRIVATE_DIR` at a checkout (default `~/
 
 To leave skills off a machine, set `SKIP_SKILLS` to group or skill names separated by spaces, for example `export SKIP_SKILLS="dev mindmap"` in `~/.zshrc`. `update.sh` then links none of them, removes their old links, and prints a `skipped` line for each.
 
-To keep the context small, run [`scripts/eliminate.py`](scripts/eliminate.py). It lists every skill, plugin and MCP server that loads into each session, with its token cost and how often your sessions used it in the last 90 days (`eliminate.py 30` for 30). Unused items come first. Tick the ones to remove in the checklist, confirm, and it takes them out of Claude's context: skills through `SKIP_SKILLS`, plugins through `enabledPlugins`, MCP servers through `claude mcp remove`. It prints the undo for each, and the steps for claude.ai skills and connectors, which only claude.ai or `/mcp` can switch off one by one. `eliminate.py --list` prints the table and changes nothing. The worklog page's Misc box shows what the same unused items cost in a month.
-
-`scripts/check.sh` checks the repo's consistency and runs in CI on every push, where the deck examples are also built.
+`scripts/check.sh` checks the repo's consistency and runs in CI on every push, where the slides examples are also built.
 
 ## License
 

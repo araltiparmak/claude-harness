@@ -37,10 +37,16 @@ chrome="$(find_chrome)"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 sed 's/autoFit: true }/autoFit: false, duration: 0, initialExpandLevel: -1 }/' "$out/$base.html" > "$tmp/shot.html"
 
-"$chrome" --headless --disable-gpu --hide-scrollbars \
-  --screenshot="$out/$base.png" --window-size="${size/x/,}" \
-  --run-all-compositor-stages-before-draw --virtual-time-budget=10000 \
-  --blink-settings=preferredColorScheme=1 "file://$tmp/shot.html" >/dev/null 2>&1 || true   # judged by the check below
+shot() {
+  "$chrome" --headless --disable-gpu --hide-scrollbars \
+    --screenshot="$1" --window-size="$2" \
+    --run-all-compositor-stages-before-draw --virtual-time-budget=10000 \
+    --blink-settings=preferredColorScheme=1 "file://$tmp/shot.html" >/dev/null 2>&1 || true   # judged by the check below
+}
+shot "$out/$base.png" "${size/x/,}"
 [[ -s "$out/$base.png" ]] || { echo "render.sh: no PNG was written for $src" >&2; exit 1; }
+# The map redrawn 1000 px wide: what a reader sees in a doc, and about half the tokens to read.
+w="${size%x*}"; h="${size#*x}"
+shot "$out/$base.preview.png" "1000,$(( h * 1000 / w ))"
 
 ls -1 "$out/$base".*
