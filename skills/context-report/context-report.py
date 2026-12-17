@@ -38,13 +38,14 @@ HINT = re.compile(r'"Skill"|"Agent"|"Task"|mcp__|<command-name>')  # lines worth
 # Where an item of each kind is removed, in your user settings unless it says otherwise. A kind with a project or
 # path after it uses the key before that.
 SKILL_OFF = '"<name>": "off" under skillOverrides (Claude Code only; the skill itself stays)'
+PLUGIN_PROJECT, MCP_LOCAL = "plugin, project", "mcp, local"  # kinds that carry a project path after them
 REMOVE = {
     "own": SKILL_OFF, "private": SKILL_OFF, "external": SKILL_OFF, "local": SKILL_OFF, "account": SKILL_OFF,
     "plugin": '"<plugin id>": false under enabledPlugins',
     "plugin, account": '"<name>@synced": false under enabledPlugins',
-    "plugin, project": "claude plugin disable <plugin id> --scope project, run in that project",
+    PLUGIN_PROJECT: "claude plugin disable <plugin id> --scope project, run in that project",
     "mcp, user": "claude mcp remove <name> -s user",
-    "mcp, local": "claude mcp remove <name> -s local, run in that project",
+    MCP_LOCAL: "claude mcp remove <name> -s local, run in that project",
     "mcp, claude.ai": '{"serverName": "<name>"} under deniedMcpServers (Claude Code only), or /mcp per project',
     "mcp, other": "it comes from a plugin or a built-in mod: disable that in /plugin, or /mcp per project",
 }
@@ -114,7 +115,7 @@ def added(kind, ref):
     rewrites synced skills and plugins on every sync, and MCP servers record no date, so those have none."""
     if kind in ("own", "private", "external", "local"):
         return created(SKILLS / ref / "SKILL.md")
-    if kind == "plugin" or kind.startswith("plugin, project"):
+    if kind == "plugin" or kind.startswith(PLUGIN_PROJECT):
         installs = load(PLUGINS / "installed_plugins.json").get("plugins", {}).get(ref, [])
         stamps = [datetime.fromisoformat(i["installedAt"].replace("Z", "+00:00")).timestamp()
                   for i in installs if i.get("installedAt")]
@@ -161,16 +162,19 @@ def unused(found):
 
 def summary(found, days):
     new = sum(1 for r in found if not r.uses and r.new)
-    young = (f"; {new} new item{'s' if new > 1 else ''} (added in the last {NEW_DAYS} days) "
-             f"{'are' if new > 1 else 'is'} not counted") if new else ""
-    return (f"{len(unused(found))} of {len(found)} unused in the last {days} days{young}. Removing the unused "
-            f"would save about {sum(r.tokens or 0 for r in unused(found))} tokens per session "
+    young = ""
+    if new:
+        items, verb = ("items", "are") if new > 1 else ("item", "is")
+        young = f"; {new} new {items} (added in the last {NEW_DAYS} days) {verb} not counted"
+    idle = unused(found)
+    return (f"{len(idle)} of {len(found)} unused in the last {days} days{young}. Removing the unused "
+            f"would save about {sum(r.tokens or 0 for r in idle)} tokens per session "
             "(? is not measured; /context shows it).")
 
 
 def remove_key(kind):
     """The REMOVE key of a kind: "plugin, project ~/dev/site" and "mcp, local, ~/dev/site" lose their path."""
-    for key in ("plugin, project", "mcp, local"):
+    for key in (PLUGIN_PROJECT, MCP_LOCAL):
         if kind.startswith(key):
             return key
     return kind

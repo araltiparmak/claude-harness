@@ -27,11 +27,12 @@ mkdir -p "$out"; out="$(cd "$out" && pwd)"
 base="$(basename "${src%.*}")"
 ext="${src##*.}"
 here="$(cd -P "$(dirname "$0")" && pwd -P)"   # physical path: the skill is symlinked into ~/.claude/skills
+tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT   # mktemp -d: the same on macOS and Linux
 
 case "$ext" in
   mmd)
     chrome="$(find_chrome)"
-    cfg="$(mktemp -d)/puppeteer.json"   # mktemp -d: the same on macOS and Linux
+    cfg="$tmp/puppeteer.json"
     printf '{"executablePath":"%s","args":["--no-sandbox"]}' "$chrome" > "$cfg"
     if command -v mmdc >/dev/null 2>&1; then mm=(mmdc); else mm=(npx -y "@mermaid-js/mermaid-cli@$MERMAID_CLI_VERSION"); fi
     PUPPETEER_SKIP_DOWNLOAD=1 "${mm[@]}" -p "$cfg" -i "$src" -o "$out/$base.png" -s 2 -b white
@@ -48,7 +49,7 @@ case "$ext" in
     # ICONS/ in the source stands for the local icon folder: fetch once, then work offline.
     if grep -q 'ICONS/' "$src"; then
       "$here/fetch-icons.sh" >&2
-      d2src="$(mktemp -d)/$base.d2"
+      d2src="$tmp/$base.d2"
       sed "s|ICONS/|$here/../icons/|g" "$src" > "$d2src"
     fi
     sketch=(); [[ -n "${SKETCH:-}" ]] && sketch=(--sketch)   # SKETCH=1: hand-drawn look

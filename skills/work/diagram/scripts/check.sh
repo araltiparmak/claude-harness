@@ -16,7 +16,8 @@ read -r pw ph < <(head -c 4000 "$svg" | grep -o 'viewBox="[^"]*"' | head -1 | tr
   awk '{ s = 1000 / ($1 > $2 ? $1 : $2); if (s > 1) s = 1; printf "%d %d\n", $1 * s + .5, $2 * s + .5 }')
 [[ -n "${pw:-}" ]] || { echo "BLANK no viewBox in $svg"; exit 0; }
 
-page="$(mktemp -d)/check.html"
+tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+page="$tmp/check.html"
 {
   printf '<!doctype html><meta charset="utf-8"><style>html,body{margin:0;background:#fff}#pic>svg{display:block;width:%spx;height:%spx;max-width:none}</style><div id="pic">' "$pw" "$ph"
   sed '1s/^<?xml[^>]*?>//' "$svg"

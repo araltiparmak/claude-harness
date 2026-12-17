@@ -38,8 +38,9 @@ tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 sed 's/autoFit: true }/autoFit: false, duration: 0, initialExpandLevel: -1 }/' "$out/$base.html" > "$tmp/shot.html"
 
 shot() {
+  local png="$1" window="$2"
   "$chrome" --headless --disable-gpu --hide-scrollbars \
-    --screenshot="$1" --window-size="$2" \
+    --screenshot="$png" --window-size="$window" \
     --run-all-compositor-stages-before-draw --virtual-time-budget=10000 \
     --blink-settings=preferredColorScheme=1 "file://$tmp/shot.html" >/dev/null 2>&1 || true   # judged by the check below
 }

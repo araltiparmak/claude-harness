@@ -37,7 +37,6 @@ a{color:#9cc3ff}
 .stat b{display:block;font-family:Oswald,sans-serif;font-size:clamp(34px,4.4vw,60px);line-height:1;color:var(--ink);white-space:nowrap}
 .stat span{color:var(--dim);font-size:15px}
 .stat:first-child b{color:var(--accent)}
-.hud i{opacity:.45}
 .bars{display:grid;gap:10px}
 .row{display:grid;grid-template-columns:11em minmax(0,1fr) 5.5em;gap:14px;align-items:center;font-size:15px}
 .row .tr{height:14px;background:var(--line)}
@@ -227,7 +226,7 @@ const deck=document.getElementById('deck'),slides=[...deck.children],cnt=documen
 const cur=()=>Math.round(deck.scrollLeft/deck.clientWidth);
 const go=i=>{i=Math.max(0,Math.min(slides.length-1,i));slides[i].scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',inline:'start',block:'nearest'})};
 const last=slides[slides.length-1];let shown=false;
-const roll=on=>{if(on&&!shown){shown=true;last.classList.remove('rolling');const c=last.querySelector('.credits');last.style.setProperty('--from',`${last.clientHeight-c.offsetTop-80}px`);last.style.setProperty('--to',`${-(c.offsetTop+c.offsetHeight)}px`);void last.offsetWidth;last.classList.add('rolling')}else if(!on){shown=false;last.classList.remove('rolling')}};
+const roll=on=>{if(on&&!shown){shown=true;last.classList.remove('rolling');const c=last.querySelector('.credits');last.style.setProperty('--from',`${last.clientHeight-c.offsetTop-80}px`);last.style.setProperty('--to',`${-(c.offsetTop+c.offsetHeight)}px`);last.getBoundingClientRect();last.classList.add('rolling')}else if(!on){shown=false;last.classList.remove('rolling')}};
 last.addEventListener('click',e=>{if(!e.target.closest('a'))last.classList.remove('rolling')});
 const upd=()=>{const i=cur();roll(i===slides.length-1);cnt.textContent=`${i+1} / ${slides.length}`;prog.style.width=`${(i+1)/slides.length*100}%`};
 deck.addEventListener('scroll',upd,{passive:true});
