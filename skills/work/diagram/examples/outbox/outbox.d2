@@ -1,0 +1,17 @@
+# The change in one picture: green is new, red is removed.
+...@style
+direction: right
+
+client: Client { class: outside }
+api: Orders { class: box }
+db: orders + outbox { class: icon; icon: ICONS/aws/aurora.svg }
+relay: Relay { class: [box; new] }
+topic: order-events { class: icon; icon: ICONS/aws/sns.svg; label.near: outside-top-center }
+billing: Billing { class: box }
+
+client -> api: POST { class: call }
+api -> db: "1. order + event" { class: [call; added] }
+db -> relay: "2. unsent" { class: [call; added] }
+relay -> topic: "3. publish" { class: [call; added] }
+topic -> billing: "4. deliver" { class: async }
+api -> topic: "publish" { class: cut }

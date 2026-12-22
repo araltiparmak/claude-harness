@@ -1,0 +1,25 @@
+# Data model: tables with crow's feet.
+...@style
+direction: down
+
+customer: Customer { class: table
+  id: string { constraint: primary_key }
+  email: string
+}
+order: Order { class: table
+  id: string { constraint: primary_key }
+  customer_id: string { constraint: foreign_key }
+  status: string
+}
+item: Order item { class: table
+  order_id: string { constraint: foreign_key }
+  quantity: int
+}
+customer <-> order: places { class: call
+  source-arrowhead.shape: cf-one-required
+  target-arrowhead.shape: cf-many
+}
+order <-> item: contains { class: call
+  source-arrowhead.shape: cf-one-required
+  target-arrowhead.shape: cf-many-required
+}

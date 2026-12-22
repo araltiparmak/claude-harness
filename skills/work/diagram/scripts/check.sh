@@ -4,7 +4,8 @@
 # The preview fits the picture in 1000 x 1000 px: about the size a reader sees in a PR or doc.
 # Prints one line per problem: BLANK, CLIPPED (text cut off or outside the picture),
 # OVERLAP (two labels on top of each other, or touching on one line), BADGE (a step number on a label),
-# CROSSES (a box border runs through a label), SMALL (text under 10 px in the preview).
+# CROSSES (a box border runs through a label), STRUCK (a D2 arrow runs through a label that is not its own),
+# SMALL (text under 10 px in the preview).
 set -euo pipefail
 
 svg="${1:?usage: check.sh <file.svg> <preview.png>}"
@@ -32,7 +33,7 @@ page="$tmp/check.html"
   // SVG <text> (D2, Mermaid sequence) and HTML labels inside <foreignObject> (Mermaid flowchart).
   for (const t of svg.querySelectorAll('text')) {
     if (!t.textContent.trim() || t.closest('foreignObject')) continue;
-    labels.push({ text: t.textContent, r: t.getBoundingClientRect(), size: parseFloat(getComputedStyle(t).fontSize) * scale });
+    labels.push({ text: t.textContent, el: t, r: t.getBoundingClientRect(), size: parseFloat(getComputedStyle(t).fontSize) * scale });
   }
   for (const fo of svg.querySelectorAll('foreignObject')) {
     if (!fo.textContent.trim()) continue;
@@ -70,8 +71,20 @@ page="$tmp/check.html"
     for (const { text, r } of shown) {
       const meets = r.right > b.left + 1 && r.left < b.right - 1 && r.bottom > b.top + 1 && r.top < b.bottom - 1;
       const inside = r.left >= b.left - 1 && r.right <= b.right + 1 && r.top >= b.top - 1 && r.bottom <= b.bottom + 1;
-      if (meets && !inside) out.push('CROSSES ' + name(text) + ' runs over the border of a box');
+      if (meets && !inside) out.push('CROSSES ' + name(text) + ' runs over the border of a box: shorten the label or break it with \\n');
     }
+  }
+  // A D2 arrow may run under its own label, which D2 cuts out of the line, but not through another one.
+  // The lifelines of a sequence, whose id ends in ` -- )[0]`, run behind the notes and do not count.
+  const lifeline = p => { try { return / -- \)\[\d+\]$/.test(atob(p.closest('g[class]').classList[0])) } catch { return false } };
+  for (const p of svg.querySelectorAll('path.connection')) {
+    if (lifeline(p)) continue;
+    const m = p.getScreenCTM(), length = p.getTotalLength(), hit = new Set();
+    for (let d = 0; d <= length; d += 4) {
+      const { x, y } = p.getPointAtLength(d).matrixTransform(m);
+      for (const l of shown) if (l.el && l.el.parentNode !== p.parentNode && x > l.r.left && x < l.r.right && y > l.r.top + 1 && y < l.r.bottom - 1) hit.add(l);
+    }
+    for (const l of hit) out.push('STRUCK an arrow runs through ' + name(l.text) + ': move that label with label.near, or turn the direction');
   }
   // Step numbers (one or two characters) may be small.
   const small = shown.filter(l => l.size < 10 && l.text.trim().length > 2).sort((a, b) => a.size - b.size);

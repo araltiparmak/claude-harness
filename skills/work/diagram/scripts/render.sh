@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Render a diagram source to PNG (and SVG where the tool supports it).
 # Usage: render.sh <file.mmd|.d2|.html> [out-dir]   (out-dir defaults to ./diagrams-out)
+# D2 comes out hand-drawn; SKETCH=0 draws it clean.
 # Ends with check.sh: a <name>.preview.png to read, and one line per problem it found.
 set -euo pipefail
 
@@ -49,16 +50,18 @@ case "$ext" in
     layout="${D2_LAYOUT:-$(sed -n 's/.*layout-engine: *\([a-z]*\).*/\1/p' "$src" | head -1)}"
     layout="${layout:-tala}"
     lflags=(--layout="$layout")
-    # ELK's default gap between columns leaves a left-to-right route about 15% wider than it needs.
-    [[ "$layout" == elk ]] && lflags+=(--elk-nodeNodeBetweenLayers=40 --elk-edgeNodeBetweenLayers=20)
+    # ELK's default gap between columns makes a left-to-right route too wide, more so in handwriting.
+    [[ "$layout" == elk ]] && lflags+=(--elk-nodeNodeBetweenLayers=20 --elk-edgeNodeBetweenLayers=10)
     d2src="$src"
     # ICONS/ in the source stands for the local icon folder: fetch once, then work offline.
-    if grep -q 'ICONS/' "$src"; then
-      "$here/fetch-icons.sh" >/dev/null   # failures still print
+    # `...@style` imports the house look, so a copy of style.d2 goes beside the copied source.
+    if grep -q 'ICONS/\|^\.\.\.@style' "$src"; then
+      if grep -q 'ICONS/' "$src"; then "$here/fetch-icons.sh" >/dev/null; fi   # failures still print
       d2src="$tmp/$base.d2"
       sed "s|ICONS/|$here/../icons/|g" "$src" > "$d2src"
+      cp "$here/../style.d2" "$tmp/style.d2"
     fi
-    sketch=(); [[ -n "${SKETCH:-}" ]] && sketch=(--sketch)   # SKETCH=1: hand-drawn look
+    sketch=(--sketch); [[ "${SKETCH:-1}" == 0 ]] && sketch=()   # hand-drawn unless SKETCH=0
     draw() { d2 "${lflags[@]}" ${sketch[@]+"${sketch[@]}"} --pad 48 "$@" 2>"$tmp/d2.log" || { cat "$tmp/d2.log" >&2; exit 1; }; }
     draw "$d2src" "$out/$base.svg"
     draw --scale 2 "$d2src" "$out/$base.png"

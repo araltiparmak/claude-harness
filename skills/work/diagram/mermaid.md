@@ -1,11 +1,12 @@
 # Mermaid
 
-Read when the diagram is `.mmd`: flow, sequence, ER, state, gantt.
+Read when the diagram is `.mmd`: a gantt, a mind map, a `mermaid` block inside a GitHub page, or when the user asks for Mermaid. Everything else is hand-drawn in D2 (`d2.md`).
 
 - Theme: `render.sh` draws with `neutral` unless the source sets its own.
-- Hand-drawn look: use D2 (`SKETCH=1`, see `d2.md`). Mermaid's `look: handDrawn` only roughens the boxes of a flowchart, keeps the plain font, and does nothing in a sequence.
+- No hand-drawn look: `look: handDrawn` only roughens the boxes of a flowchart, keeps the plain font, and does nothing in a sequence.
 - Sequence: with `autonumber`, the step badge covers the label of a self-message (`W->>W: render PDF`). Write that step as `Note over W: render PDF`.
 - Sequence: `Note over A,B` text longer than the gap between the lifelines overflows or drifts toward one side; keep it under about 35 characters. Use `autonumber` when the order is the point.
+- Failure: a sequence that plays one failure through to recovery says more than `alt` branches. End the lost message with `-x`, put the state it leaves in a `Note`, and go on until the system is right again.
 - Flow: always left to right, `flowchart LR`. Label every arrow with what flows; draw the failure path (dashed `-.->`). Break long labels with `<br/>`.
 - Flow longer than about 5 steps: one row gets wider than 3:1, so wrap it like lines of text. Split it into stages, one `subgraph` per stage with `direction LR`, and stack the stages with `flowchart TB` on the parent (`examples/long-flow.mmd`).
 - Flow: a `direction` inside a `subgraph` is ignored as soon as one of its nodes links to a node outside. To keep an inner `LR` row, link subgraph to subgraph (`req -- publish --> async`, with the subgraph ids), and keep each failure path inside its stage.
