@@ -1,23 +1,21 @@
 #!/usr/bin/env node
 // Turn a story (Markdown with SVG pictures) into one self-contained page, ready to publish as an Artifact.
-// Usage: page.mjs <story.md> [out.html]   (default: page.html beside the story)
+// Usage: run it in the story's folder. It reads story.md and the SVGs beside it, and writes page.html there.
 // The page is ../page.html; the first heading is its title, and every picture is drawn inline on a white sheet.
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 
 // Pinned for the same reason as mermaid-cli in render.sh.
 const MARKED = 'marked@18.4.1';
+const NPX = join(dirname(process.execPath), 'npx');   // the one that came with this node
 
-const story = process.argv[2];
-if (!story) { console.error('usage: page.mjs <story.md> [out.html]'); process.exit(2); }
-const folder = dirname(resolve(story)), out = process.argv[3] ?? join(folder, 'page.html');
+if (!existsSync('story.md')) { console.error('no story.md here: run page.mjs in the folder of the story'); process.exit(2); }
 
 let pictures = 0;
 function picture(file, alt) {
   const n = ++pictures;
-  let svg = readFileSync(join(folder, file), 'utf8').replace(/^<\?xml[^>]*\?>\s*/, '');
+  let svg = readFileSync(file, 'utf8').replace(/^<\?xml[^>]*\?>\s*/, '');
   const width = Math.ceil(svg.match(/viewBox="\S+ \S+ (\S+)/)[1]);
   // An Artifact is often read in a panel about 700 px wide, where the picture shrinks to the column.
   const label = svg.includes('d2-svg') ? Math.min(...[...svg.matchAll(/font-size:(\d+)px/g)].map(m => +m[1])) : 16;
@@ -32,9 +30,9 @@ function picture(file, alt) {
   return `<figure>${svg}</figure>`;
 }
 
-const html = execFileSync('npx', ['-y', MARKED, '-i', resolve(story)], { encoding: 'utf8' });
-const text = s => s.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
-const first = tag => text(html.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`))?.[1] ?? '');
+const html = execFileSync(NPX, ['-y', MARKED, '-i', 'story.md'], { encoding: 'utf8' });
+const text = s => s.replace(/<[^<>]+>/g, '').replace(/\s+/g, ' ').trim();
+const first = tag => text(html.match(new RegExp(String.raw`<${tag}>([\s\S]*?)</${tag}>`))?.[1] ?? '');
 const body = html
   .replace(/<p>\s*<img src="([^"]+\.svg)" alt="([^"]*)"[^>]*>\s*<\/p>/g, (_, file, alt) => picture(file, alt))
   .replace(/<table>[\s\S]*?<\/table>/g, table => `<div class="table">${table}</div>`);
@@ -50,6 +48,6 @@ for (const [, svg, list] of body.matchAll(/<figure>([\s\S]*?)<\/figure>\s*<ol>([
     console.log(`NOSTEP the list has ${items} items, the arrows are numbered ${[...numbers].sort((a, b) => a - b).join(', ')}`);
 }
 const values = { title: first('h1'), search: first('p').replaceAll('"', '&quot;').slice(0, 580), body };
-const template = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'page.html'), 'utf8');
-writeFileSync(out, template.replace(/\{\{(\w+)\}\}/g, (_, name) => values[name]));
-console.log(out);
+const template = readFileSync(new URL('../page.html', import.meta.url), 'utf8');
+writeFileSync('page.html', template.replace(/\{\{(\w+)\}\}/g, (_, name) => values[name]));
+console.log(join(process.cwd(), 'page.html'));

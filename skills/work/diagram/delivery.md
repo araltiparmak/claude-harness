@@ -28,4 +28,4 @@ The reader decides whether to build it. Go from far to near, at most four pictur
 
 ## Artifact
 
-`scripts/page.mjs <story.md>` writes `page.html`: the same story, with the pictures on a white sheet, and numbered steps that light up their arrows and parts. The page is often read in a panel about 700 px wide: `SMALL` means the labels would shrink too far there. `NOSTEP` means the list and the arrow numbers do not match. Publish it with the claude-artifacts tools (`publish_files`, as `index.html`), and give the page a title of 2 to 4 words. Edit `story.md` and build again; never edit `page.html`.
+`scripts/page.mjs`, run in the folder of `story.md`, writes `page.html` there: the same story, with the pictures on a white sheet, and numbered steps that light up their arrows and parts. The page is often read in a panel about 700 px wide: `SMALL` means the labels would shrink too far there. `NOSTEP` means the list and the arrow numbers do not match. Publish it with the claude-artifacts tools (`publish_files`, as `index.html`), and give the page a title of 2 to 4 words. Edit `story.md` and build again; never edit `page.html`.

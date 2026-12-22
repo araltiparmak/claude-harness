@@ -56,51 +56,49 @@ ol.steps button[aria-pressed="true"] span { background: var(--ink); border-color
 {{body}}
 </main>
 <script>
-{
-  // A numbered list right after a D2 picture walks through it: item N lights the arrows whose label starts with "N."
-  // and the parts they join. D2 writes each part's id in base64 as the first class of its group.
-  for (const list of document.querySelectorAll('figure + ol')) {
-    const figure = list.previousElementSibling, parts = new Map(), arrows = [];
-    for (const g of figure.querySelectorAll('g[class]')) {
-      let id;
-      try { id = atob(g.classList[0]).replaceAll('&gt;', '>').replaceAll('&lt;', '<') } catch { continue }
-      const m = id.match(/^(?:(.*)\.)?\((.+?) (?:->|<-|<->|--) (.+)\)\[\d+\]$/);
-      if (!m && !g.querySelector(':scope > .shape')) continue;
-      g.classList.add('part');
-      if (!m) { parts.set(id, g); continue }
-      const label = g.querySelector('text'), step = label && label.textContent.match(/^(\d+)\./);
-      arrows.push({ g, step: step && +step[1], ends: [m[2], m[3]].map(end => m[1] ? m[1] + '.' + end : end) });
-    }
-    const steps = [...list.children].map((li, i) => ({ li, arrows: arrows.filter(a => a.step === i + 1) }));
-    if (steps.some(s => !s.arrows.length)) continue;   // the list is not a walk through this picture
-    list.classList.add('steps');
-    let current = null;
-    const show = step => {
-      current = step === current ? null : step;
-      figure.classList.toggle('lit', !!current);
-      for (const g of figure.querySelectorAll('.on')) g.classList.remove('on');
-      for (const s of steps) s.button.setAttribute('aria-pressed', s === current);
-      if (!current) return;
-      for (const { g, ends } of current.arrows) {
-        g.classList.add('on');
-        // An end inside a group lights the group too: a.b.c lights a, a.b and a.b.c.
-        for (const end of ends) end.split('.').forEach((_, i, path) => parts.get(path.slice(0, i + 1).join('.'))?.classList.add('on'));
-      }
-      const a = current.arrows[0].g.getBoundingClientRect(), f = figure.getBoundingClientRect();
-      figure.scrollLeft += a.left + a.width / 2 - f.left - f.width / 2;
-    };
-    steps.forEach((s, i) => {
-      const text = document.createElement('div');
-      text.append(...s.li.childNodes);
-      s.button = document.createElement('button');
-      s.button.type = 'button';
-      s.button.setAttribute('aria-label', 'Show step ' + (i + 1) + ' in the picture');
-      s.button.innerHTML = '<span>' + (i + 1) + '</span>';
-      s.button.setAttribute('aria-pressed', 'false');
-      s.li.append(s.button, text);
-      s.li.addEventListener('click', e => { if (!e.target.closest('a') && !String(getSelection())) show(s) });
-    });
+// A numbered list right after a D2 picture walks through it: item N lights the arrows whose label starts with "N."
+// and the parts they join. D2 writes each part's id in base64 as the first class of its group.
+for (const list of document.querySelectorAll('figure + ol')) {
+  const figure = list.previousElementSibling, parts = new Map(), arrows = [];
+  for (const g of figure.querySelectorAll('g[class]')) {
+    let id;
+    try { id = atob(g.classList[0]).replaceAll('&gt;', '>').replaceAll('&lt;', '<') } catch { continue }
+    const m = id.match(/^(?:(.*)\.)?\((.+?) (?:->|<-|<->|--) (.+)\)\[\d+\]$/);
+    if (!m && !g.querySelector(':scope > .shape')) continue;
+    g.classList.add('part');
+    if (!m) { parts.set(id, g); continue }
+    const label = g.querySelector('text'), step = label && label.textContent.match(/^(\d+)\./);
+    arrows.push({ g, step: step && +step[1], ends: [m[2], m[3]].map(end => m[1] ? m[1] + '.' + end : end) });
   }
+  const steps = [...list.children].map((li, i) => ({ li, arrows: arrows.filter(a => a.step === i + 1) }));
+  if (steps.some(s => !s.arrows.length)) continue;   // the list is not a walk through this picture
+  list.classList.add('steps');
+  let current = null;
+  const show = step => {
+    current = step === current ? null : step;
+    figure.classList.toggle('lit', !!current);
+    for (const g of figure.querySelectorAll('.on')) g.classList.remove('on');
+    for (const s of steps) s.button.setAttribute('aria-pressed', s === current);
+    if (!current) return;
+    for (const { g, ends } of current.arrows) {
+      g.classList.add('on');
+      // An end inside a group lights the group too: a.b.c lights a, a.b and a.b.c.
+      for (const end of ends) end.split('.').forEach((_, i, path) => parts.get(path.slice(0, i + 1).join('.'))?.classList.add('on'));
+    }
+    const a = current.arrows[0].g.getBoundingClientRect(), f = figure.getBoundingClientRect();
+    figure.scrollLeft += a.left + a.width / 2 - f.left - f.width / 2;
+  };
+  steps.forEach((s, i) => {
+    const text = document.createElement('div');
+    text.append(...s.li.childNodes);
+    s.button = document.createElement('button');
+    s.button.type = 'button';
+    s.button.setAttribute('aria-label', 'Show step ' + (i + 1) + ' in the picture');
+    s.button.innerHTML = '<span>' + (i + 1) + '</span>';
+    s.button.setAttribute('aria-pressed', 'false');
+    s.li.append(s.button, text);
+    s.li.addEventListener('click', e => { if (!e.target.closest('a') && !String(getSelection())) show(s) });
+  });
 }
 </script>
 </body>
