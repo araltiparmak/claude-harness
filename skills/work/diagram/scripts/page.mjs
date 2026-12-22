@@ -31,7 +31,7 @@ function picture(file, alt) {
 }
 
 const html = execFileSync(NPX, ['-y', MARKED, '-i', 'story.md'], { encoding: 'utf8' });
-const text = s => s.replace(/<[^<>]+>/g, '').replace(/\s+/g, ' ').trim();
+const text = s => [...s.matchAll(/(?:^|>)([^<>]*)/g)].map(m => m[1]).join('').replace(/\s+/g, ' ').trim();   // what stands between the tags
 const first = tag => text(html.match(new RegExp(String.raw`<${tag}>([\s\S]*?)</${tag}>`))?.[1] ?? '');
 const body = html
   .replace(/<p>\s*<img src="([^"]+\.svg)" alt="([^"]*)"[^>]*>\s*<\/p>/g, (_, file, alt) => picture(file, alt))
