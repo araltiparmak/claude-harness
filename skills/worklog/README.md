@@ -12,11 +12,11 @@ estimate from message times, so both vary with how a person works, not only with
 `/worklog` writes `report.html`, your page:
 
 - **Using Claude well**: tips that appear when a measure crosses a rule-of-thumb line, the measures themselves,
-  and your 10 most expensive sessions with their peak context, prompts, interrupts and failed tool calls.
+  and your 5 most expensive sessions with their peak context, prompts, interrupts and failed tool calls.
 - **The work**: sessions sorted into Jira tickets (with their child tickets), pull requests without a ticket, other
   work and code reviews, each with active time and cost; a one-line outcome per ticket.
 - **Tokens and context**: context sizes, the peak of each session, tokens per model and cost per day.
-- **Misc**: the skills, MCP servers and subagents the sessions used.
+- **Misc**: the other measures, and the skills, MCP servers and subagents the sessions used.
 
 `/worklog share` writes the same page, and Claude then publishes all of it as a private Artifact link for other
 readers (a manager, a review document). The script only writes the page; it never publishes it.
@@ -70,7 +70,7 @@ key you leave out keeps its default from `settings.json`:
 | `dev_dir` | The folder that holds your repos; the data goes to `<dev_dir>/worklog` |
 | `ignore_keys` | Keys that are never a ticket, such as the example keys in your skills and docs |
 | `exclude_repos` | Repos (folder or GitHub name) the report leaves out |
-| `tooling_repos` | Repos of your own tools, such as your Claude Code setup; their sessions with no ticket go to Tooling, not Other work |
+| `tooling_repos` | Repos of your own tools, such as your Claude Code setup; their sessions with no ticket go to Tooling, not Other work, and the measures show their share of the cost |
 | `jira_in_progress` | The name of the status your Jira uses for work in progress |
 
 The hook that setup adds, if you prefer to add it yourself:
@@ -134,14 +134,13 @@ A child ticket counts for its parent: a sub-task for its parent, a story for its
 | Cache hit rate | Cache reads over all input tokens | under 85% |
 | Cost past 100k context | Cost of sessions whose largest reply context passed 100k tokens | - |
 | Cost in subagents | Cost of the replies made by subagents | over 30% |
+| Cost on tooling repos | Cost of the replies that worked in one of the `tooling_repos`, whichever folder the session ran in; a reply counts for the last repo a tool call named | - |
 | Cost in sessions that changed nothing | Sessions with no file edit (an edit tool, or a shell command such as `sed -i` or `git commit`) and no review | over 25% |
-| Sessions you interrupted | Sessions with at least one "Request interrupted by user" | over 20% |
 | Replies past 200k context | Replies sent with more than 200k tokens of context, over all replies | over 10% |
 | Sessions with a break | Sessions with a gap of more than an hour between two messages (the cache expired) | 3 or more |
-| Sessions that changed model | Sessions whose main replies switched model, which re-writes the cache | 3 or more |
 | Sessions compacted | Sessions where the context was compacted | 3 or more |
 
-Lines added and deleted count `Edit` and `Write` calls only, not code written through Bash.
+A session recorded before a measure was kept does not count for it. Lines added and deleted count `Edit` and `Write` calls only, not code written through Bash.
 
 Tips need at least 5 sessions. The lines and the advice are in `TIPS` in `habits.py`.
 
@@ -185,5 +184,4 @@ issues), `habits.py` (measures and tips), `usage.py` (what the sessions used),
 sessions), `page.py` and `report.html` (the page), `github.py` and `jira.py` (fetching),
 `inventory.py` (the skills, plugins and MCP servers that load into a session, and their tokens), `context.py` (the
 `context` table, and what counts as unused), `settings.py` and `settings.json` (settings), `models.json` (models and
-prices). The tests are `test_<module>.py`, with shared helpers in `testkit.py`; run them all with
-`python3 -m unittest discover`.
+prices). The tests are in `test_worklog.py`; run them with `python3 -m unittest`.

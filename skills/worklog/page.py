@@ -250,8 +250,15 @@ class Page:
             g["slot"] = i  # palette colours in a fixed order
         return found
 
+    def spent(self):
+        """The total cost as (number, label), with how much of it is guessed."""
+        guessed = self.data["guessed"]
+        part = (f", {money(sum(guessed.values()))} of it guessed: models.json has no prices for "
+                f"{', '.join(sorted(guessed))}" if paid(sum(guessed.values())) else "")
+        return money(self.data["total"]), "at API list prices" + part
+
     def headline(self):
-        """The headline numbers as (number, label), outcomes first; one with nothing behind it is left out."""
+        """The line the report prints, as (number, label), outcomes first; one with nothing behind it is left out."""
         d = self.data
         prs, tickets = d["prs"], d["tickets"]
 
@@ -259,19 +266,15 @@ class Page:
             return "" if n == 1 else "s"
         merged, reviewed = self.merged, len(prs["reviewed"])
         touched = {t.key for t in tickets}  # reviews for others do not count
-        tiles = [(len(touched), f"ticket{s(len(touched))} worked on", touched),
-                 (merged, f"pull request{s(merged)} merged, of {len(prs['opened'])} opened", prs["opened"]),
-                 (reviewed, f"pull request{s(reviewed)} reviewed", reviewed)]
-        tiles = [(number, label) for number, label, behind in tiles if behind]
+        numbers = [(len(touched), f"ticket{s(len(touched))} worked on", touched),
+                   (merged, f"pull request{s(merged)} merged, of {len(prs['opened'])} opened", prs["opened"]),
+                   (reviewed, f"pull request{s(reviewed)} reviewed", reviewed)]
+        numbers = [(number, label) for number, label, behind in numbers if behind]
         if d["minutes"]:
             part = ("" if d["timed"] == d["sessions"]
                     else f", from the {d['timed']} of {d['sessions']} sessions that recorded it")
-            tiles.append((hours(d["minutes"]), "of active time in Claude Code" + part))
-        guessed = sum(d["guessed"].values())
-        part = (f", {money(guessed)} of it guessed: models.json has no prices for {', '.join(sorted(d['guessed']))}"
-                if paid(guessed) else "")
-        tiles.append((money(d["total"]), "at API list prices" + part))
-        return tiles
+            numbers.append((hours(d["minutes"]), "of active time in Claude Code" + part))
+        return [*numbers, self.spent()]
 
     def overview(self):
         """The groups as a table, after a bar and legend that split the cost between them."""
@@ -403,44 +406,45 @@ class Page:
             "p", "Every measure is within its line. Nothing to change this period.", class_="intro")
         return self.section("Suggestions", "What to change first, from the measures below.", advice)
 
+    def facts(self, *pairs):
+        """Many (number, label) pairs in few lines."""
+        return tag("div", [tag("div", [tag("strong", number), tag("span", label)]) for number, label in pairs],
+                   class_="facts")
+
     def measures(self):
-        """The measures as [name, value] rows."""
+        """The measures to look at first; misc has the others."""
+        m = self.data["measures"]
+        return self.facts((m["sessions"], "sessions"),
+                          (pct(m["cache_hit"]), "of input read from cache"),
+                          (pct(m["big"]), f"of cost in sessions past {BIG_CONTEXT // 1000}k"),
+                          (pct(m["late"]), "of replies past 200k context"),
+                          (pct(m["subagents"]), "of cost in subagents"),
+                          (m["paused"], "sessions with a break over 1h"),
+                          (f"{m['lines'][0]:,} / {m['lines'][1]:,}", "lines added / deleted"))
+
+    def more_measures(self):
         m, merged = self.data["measures"], self.merged
         prompts = m["prompts"]
-        return [["Sessions", m["sessions"]],
-                ["Cache hit rate (cache reads / all input)", pct(m["cache_hit"])],
-                [f"Share of cost in sessions past {BIG_CONTEXT // 1000}k context", pct(m["big"])],
-                ["Share of cost in sessions that changed nothing", pct(m["idle"])],
-                ["Prompts per session", "-" if prompts is None else f"{prompts:.1f}"],
-                ["Prompts per merged pull request",
-                 "-" if prompts is None or not merged else f"{prompts * m['rated'] / merged:.0f}"],
-                ["Sessions compacted", m["compacted"]],
-                ["Replies with more than 200k context", pct(m["late"])],
-                ["Sessions with a break over an hour", m["paused"]],
-                ["Sessions that changed model", m["switched"]],
-                ["Share of cost in subagents", pct(m["subagents"])],
-                ["Sessions you interrupted", pct(m["interrupted"])],
-                ["Lines added / deleted by edits", f"{m['lines'][0]:,} / {m['lines'][1]:,}"]]
+        return self.facts((pct(m["idle"]), "of cost in sessions with no change"),
+                          (pct(m["tooling"]), "of cost on tooling repos"),
+                          (m["compacted"], "sessions compacted"),
+                          ("-" if prompts is None else f"{prompts:.1f}", "prompts per session"),
+                          ("-" if prompts is None or not merged else f"{prompts * m['rated'] / merged:.0f}",
+                           "prompts per merged pull request"))
 
     def top_sessions(self):
-        """The most expensive sessions, the ones after the first FOLD folded."""
+        """The most expensive sessions."""
         head = ["Date", "Session", "Peak context", "Prompts", "Interrupts", "Failed tools", "Cost"]
         rows = [[day(r["day"]), (r["title"] or r["prompt"][:80] or "(no title)", "", repo_of(r)),
                  amount(r["context"]["peak"]) if "context" in r else "-",
                  r.get("prompts", "-"), r.get("interrupts", "-"), r.get("errors", "-"), money(cost(r))]
                 for r in self.data["measures"]["top"]]
-        parts = [tag("h3", f"The {len(rows)} most expensive sessions"), self.grid(head, rows[:FOLD])]
-        if len(rows) > FOLD:
-            parts.append(tag("details", [tag("summary", f"Show the other {len(rows) - FOLD}"),
-                                         self.grid(head, rows[FOLD:])]))
-        return parts
+        return [tag("h3", "Most expensive sessions"), self.grid(head, rows)]
 
     def using_claude(self):
         """The measures, then the most expensive sessions: where to look."""
-        intro = ("From your sessions alone, for your own learning. Rows recorded before a measure was kept do not "
-                 "count for it.")
-        return self.section("Using Claude well", intro, tag("h3", "Measures"),
-                            self.grid(["Measure", "This period"], self.measures()), *self.top_sessions())
+        return self.section("Using Claude well", "From your sessions alone, for your own learning.", self.measures(),
+                            *self.top_sessions())
 
     def tokens_and_context(self):
         """Context sizes with the peak of each session, tokens per model, and cost per day."""
@@ -464,29 +468,27 @@ class Page:
             tag("h3", "Cost per day by model"), daily_chart(usage["daily"], d["since"], d["until"]))
 
     def misc(self):
-        """The skills, MCP servers and subagents the sessions used, most used first."""
-        usage, parts = self.data["usage"], []
+        """The other measures, and the skills, MCP servers and subagents the sessions used, most used first."""
+        usage, parts = self.data["usage"], [self.more_measures()]
         for kind, head in {"skill": "Skill", "mcp": "MCP server", "agent": "Subagent"}.items():
             if usage.get(kind):
                 rows = most_used(usage[kind])
                 parts.append(self.grid([head, "Uses", "Sessions"], [[name, bar_cell(n, n, rows[0][1][0]), sessions]
                                                                      for name, (n, sessions) in rows]))
-        intro = "Skills, MCP servers and subagents the sessions used, most used first."
-        fold = tag("details", [tag("summary", "Show misc"), *parts])
-        return self.section("Misc", intro, fold) if parts else ""
+        intro = "More measures, and the skills, MCP servers and subagents the sessions used, most used first."
+        return self.section("Misc", intro, tag("details", [tag("summary", "Show misc"), *parts]))
 
     def write(self, file):
-        d = self.data
+        period = f"{day(self.data['since'])} to {day(self.data['until'])}"
+        spent, label = self.spent()
         body = [tag("header", [tag("h1", "Work summary"),
-                               tag("p", f"{day(d['since'])} to {day(d['until'])}", class_="period")]),
-                tag("div", [tag("div", [tag("strong", n), tag("span", label)], class_="tile")
-                            for n, label in self.headline()], class_="tiles")]
-        body += [self.suggestions(), self.using_claude(), *self.work(), self.tokens_and_context(), self.misc()]
+                               tag("p", [f"{period}, ", tag("strong", spent), f" {label}"], class_="period")]),
+                self.suggestions(), self.using_claude(), *self.work(), self.tokens_and_context(), self.misc()]
         body.append(tag("footer", "Sources: Jira, GitHub and the records Claude Code keeps on this computer. "
                         f"Time is active time in sessions: a gap over {IDLE} minutes counts as a break, and sessions "
                         "that ran side by side add up. Costs are what the sessions would cost at Claude API list "
                         f"prices. Generated on {day(date.today())}."))
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(Template(TEMPLATE.read_text()).substitute(
-            title=f"Work summary, {day(d['since'])} to {day(d['until'])}", body="\n".join(b for b in body if b)))
+            title=f"Work summary, {period}", body="\n".join(b for b in body if b)))
         return file
