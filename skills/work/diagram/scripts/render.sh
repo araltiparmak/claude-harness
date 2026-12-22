@@ -35,8 +35,14 @@ case "$ext" in
     cfg="$tmp/puppeteer.json"
     printf '{"executablePath":"%s","args":["--no-sandbox"]}' "$chrome" > "$cfg"
     if command -v mmdc >/dev/null 2>&1; then mm=(mmdc); else mm=(npx -y "@mermaid-js/mermaid-cli@$MERMAID_CLI_VERSION"); fi
-    PUPPETEER_SKIP_DOWNLOAD=1 "${mm[@]}" -p "$cfg" -i "$src" -o "$out/$base.png" -s 2 -b white
-    PUPPETEER_SKIP_DOWNLOAD=1 "${mm[@]}" -p "$cfg" -i "$src" -o "$out/$base.svg" -b white
+    printf '{"theme":"neutral"}' > "$tmp/mermaid.json"   # the source's own theme still wins
+    PUPPETEER_SKIP_DOWNLOAD=1 "${mm[@]}" -q -p "$cfg" -c "$tmp/mermaid.json" -i "$src" -o "$out/$base.svg" -b white
+    # The PNG is drawn from the SVG at its own size, 2x: mermaid-cli shrinks a wide picture to its 800 px page.
+    read -r w h < <(grep -o 'viewBox="[^"]*"' "$out/$base.svg" | head -1 | tr -d '"' | awk '{ printf "%d %d\n", $3 + .99, $4 + .99 }')
+    { printf '<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#fff}body>svg{display:block;width:%spx;height:%spx;max-width:none!important}</style>' "$w" "$h"
+      cat "$out/$base.svg"; } > "$tmp/png.html"
+    "$chrome" --headless --disable-gpu --hide-scrollbars --force-device-scale-factor=2 \
+      --window-size="$w,$h" --screenshot="$out/$base.png" "file://$tmp/png.html" >/dev/null 2>&1 || true   # judged by the PNG check below
     ;;
   d2)
     # D2_LAYOUT wins, then the source's own `layout-engine:` (d2-config), then TALA.
@@ -48,13 +54,14 @@ case "$ext" in
     d2src="$src"
     # ICONS/ in the source stands for the local icon folder: fetch once, then work offline.
     if grep -q 'ICONS/' "$src"; then
-      "$here/fetch-icons.sh" >&2
+      "$here/fetch-icons.sh" >/dev/null   # failures still print
       d2src="$tmp/$base.d2"
       sed "s|ICONS/|$here/../icons/|g" "$src" > "$d2src"
     fi
     sketch=(); [[ -n "${SKETCH:-}" ]] && sketch=(--sketch)   # SKETCH=1: hand-drawn look
-    d2 "${lflags[@]}" ${sketch[@]+"${sketch[@]}"} --pad 48 "$d2src" "$out/$base.svg"
-    d2 "${lflags[@]}" ${sketch[@]+"${sketch[@]}"} --pad 48 --scale 2 "$d2src" "$out/$base.png"
+    draw() { d2 "${lflags[@]}" ${sketch[@]+"${sketch[@]}"} --pad 48 "$@" 2>"$tmp/d2.log" || { cat "$tmp/d2.log" >&2; exit 1; }; }
+    draw "$d2src" "$out/$base.svg"
+    draw --scale 2 "$d2src" "$out/$base.png"
     ;;
   html)
     chrome="$(find_chrome)"

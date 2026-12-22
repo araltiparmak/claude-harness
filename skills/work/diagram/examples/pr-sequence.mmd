@@ -13,6 +13,6 @@ sequenceDiagram
   O->>Q: publish OrderCreated
   O-->>C: 202 Accepted + orderId
   Q->>W: OrderCreated
-  W->>W: render PDF
+  Note over W: render PDF
   W->>D: update status=FULFILLED
   Note over O,Q: New in this PR: write happens before publish,<br/>so a failed publish never loses the order

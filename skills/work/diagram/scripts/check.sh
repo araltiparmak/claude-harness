@@ -3,7 +3,8 @@
 # Usage: check.sh <file.svg> <preview.png>
 # The preview fits the picture in 1000 x 1000 px: about the size a reader sees in a PR or doc.
 # Prints one line per problem: BLANK, CLIPPED (text cut off or outside the picture),
-# OVERLAP (two labels on top of each other, or touching on one line), SMALL (text under 10 px in the preview).
+# OVERLAP (two labels on top of each other, or touching on one line), BADGE (a step number on a label),
+# CROSSES (a box border runs through a label), SMALL (text under 10 px in the preview).
 set -euo pipefail
 
 svg="${1:?usage: check.sh <file.svg> <preview.png>}"
@@ -54,6 +55,23 @@ page="$tmp/check.html"
     // note stacked closely do not count.
     if (w > -3 && h > 0.5 * Math.min(a.height, b.height))
       out.push('OVERLAP ' + name(shown[i].text) + ' and ' + name(shown[j].text) + (w > 0 ? '' : ' (under 3 px apart)'));
+  }
+  // A Mermaid step badge is a circle about 20 units wide around its number.
+  for (const n of svg.querySelectorAll('text.sequenceNumber')) {
+    const q = n.getBoundingClientRect(), cx = (q.left + q.right) / 2, cy = (q.top + q.bottom) / 2, rad = 10 * scale;
+    for (const l of shown) if (l.text !== n.textContent && l.r.left < cx + rad && l.r.right > cx - rad && l.r.bottom > cy - rad + 1 && l.r.top < cy + rad - 1)
+      out.push('BADGE ' + name(n.textContent) + ' covers ' + name(l.text));
+  }
+  // A label partly inside and partly outside a box has the box's border running through it.
+  // Mermaid's background bands (class rect: `box` and `rect` in a sequence) do not count: messages cross them.
+  for (const s of svg.querySelectorAll('rect:not(.rect)')) {
+    const css = getComputedStyle(s), b = s.getBoundingClientRect();
+    if (css.stroke === 'none' || !parseFloat(css.strokeWidth) || b.width < 20 || b.height < 20) continue;
+    for (const { text, r } of shown) {
+      const meets = r.right > b.left + 1 && r.left < b.right - 1 && r.bottom > b.top + 1 && r.top < b.bottom - 1;
+      const inside = r.left >= b.left - 1 && r.right <= b.right + 1 && r.top >= b.top - 1 && r.bottom <= b.bottom + 1;
+      if (meets && !inside) out.push('CROSSES ' + name(text) + ' runs over the border of a box');
+    }
   }
   // Step numbers (one or two characters) may be small.
   const small = shown.filter(l => l.size < 10 && l.text.trim().length > 2).sort((a, b) => a.size - b.size);
