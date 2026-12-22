@@ -2,6 +2,7 @@
   "jira_url": "",
   "jira_email": "",
   "jira_prefixes": [],
+  "jira_label": "non-personal-data",
   "ignore_keys": [],
   "exclude_repos": [],
   "tooling_repos": [],

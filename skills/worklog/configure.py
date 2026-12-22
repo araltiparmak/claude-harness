@@ -135,6 +135,9 @@ def setup_jira(ask, secret, mine):
     url = url if url.startswith("http") else "https://" + url
     found = {"jira_url": url.rstrip("/"),
              "jira_email": answer(ask, "The email you log in to Jira with", mine.get("jira_email", ""))}
+    label = answer(ask, "Read only the Jira issues with this label (- to read every issue)",
+                   settings["jira_label"] or "-")
+    found["jira_label"] = "" if label == "-" else label
     if not os.environ.get("JIRA_API_TOKEN"):
         print(f"No JIRA_API_TOKEN in this shell. Make a token at {TOKEN_URL}", flush=True)
         token = secret("Paste it to test the login now (it is not saved; empty to skip): ").strip()

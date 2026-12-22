@@ -31,9 +31,10 @@ counts the uses of its old name, and a plugin's row includes its MCP servers.
 Needs macOS or Linux, Python 3.9 or newer, and git. `gh` and a Jira API token are optional; without them the page
 has no pull requests or ticket names.
 
-The report reads only Jira tickets with the `non-personal-data` label, the same rule as the jira-connect plugin. A
-ticket can have other labels too. A ticket without that label shows on the page by its key only: no summary, no
-type, and no parent, so a sub-task without the label gets its own box. Searches ask Jira only for labelled tickets.
+The report reads only Jira tickets with one label, `non-personal-data` unless you choose another (`jira_label`), the
+same rule as the jira-connect plugin. A ticket can have other labels too. A ticket without that label shows on the page
+by its key only: no summary, no type, and no parent, so a sub-task without the label gets its own box. Searches ask
+Jira only for labelled tickets. If Claude may see all your tickets, answer `-` when setup asks for the label.
 
 1. Put this folder at `~/.claude/skills/worklog` (copy it, or link it from a clone).
 2. For Jira, make an API token at https://id.atlassian.com/manage-profile/security/api-tokens and export it in
@@ -44,7 +45,7 @@ type, and no parent, so a sub-task without the label gets its own box. Searches 
    python3 ~/.claude/skills/worklog/worklog.py setup
    ```
 
-   It asks for your Jira site and email and tests the login. It finds your ticket prefixes from the Jira issues
+   It asks for your Jira site, email and label and tests the login. It finds your ticket prefixes from the Jira issues
    assigned to you in the last 90 days, and it asks for the folder that holds your repos. It writes
    `~/.config/worklog.json`, keeping any key it does not ask about. Then it offers to add the SessionEnd hook and
    `"cleanupPeriodDays": 90` to `~/.claude/settings.json`, and runs `check`. Run it again to change an answer;
@@ -54,12 +55,13 @@ type, and no parent, so a sub-task without the label gets its own box. Searches 
 
 ### Settings by hand
 
-Setup writes the first four keys of `~/.config/worklog.json`. Add the others by hand. Every key is optional; a
+Setup writes the first five keys of `~/.config/worklog.json`. Add the others by hand. Every key is optional; a
 key you leave out keeps its default from `settings.json`:
 
 ```json
 {"jira_url": "https://yourcompany.atlassian.net", "jira_email": "you@yourcompany.com", "jira_prefixes": ["ABC"],
- "dev_dir": "~/code", "ignore_keys": ["ABC-123"], "exclude_repos": ["my-side-project"], "tooling_repos": ["dotfiles"]}
+ "jira_label": "non-personal-data", "dev_dir": "~/code", "ignore_keys": ["ABC-123"],
+ "exclude_repos": ["my-side-project"], "tooling_repos": ["dotfiles"]}
 ```
 
 | Key | What it is |
@@ -67,6 +69,7 @@ key you leave out keeps its default from `settings.json`:
 | `jira_url` | Your Jira Cloud site; ticket keys link to `<jira_url>/browse/<key>` |
 | `jira_email` | The email you log in to Jira with |
 | `jira_prefixes` | Every Jira project whose keys you use, such as `ABC` for `ABC-123`; support projects too |
+| `jira_label` | Only Jira tickets with this label are read; `""` reads every ticket. After you make it stricter, delete `jira.json` and `in_progress.json` in `<dev_dir>/worklog`, which keep what was read before |
 | `dev_dir` | The folder that holds your repos; the data goes to `<dev_dir>/worklog` |
 | `ignore_keys` | Keys that are never a ticket, such as the example keys in your skills and docs |
 | `exclude_repos` | Repos (folder or GitHub name) the report leaves out |

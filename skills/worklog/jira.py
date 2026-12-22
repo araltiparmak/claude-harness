@@ -2,9 +2,9 @@
 A classic token works at jira_url itself. A scoped token works only at https://api.atlassian.com/ex/jira/<cloudId>
 (scoped_url), which setup saves as jira_api_url; $JIRA_BASE_URL, as the jira-connect plugin uses it, also counts.
 
-Only issues with the SAFE_LABEL label are read, as with the jira-connect plugin: an issue can have several labels,
-and SAFE_LABEL must be one of them. A search asks Jira for such issues only, and drops any other that Jira returns.
-An issue read by key without the label gives {refused: true} and nothing else, not even its type or parent.
+Only issues with the jira_label label are read: an issue can have several labels, and jira_label must be one of them.
+A search asks Jira for such issues only, and drops any other that Jira returns. An issue read by key without the label
+gives {refused: true} and nothing else, not even its type or parent. An empty jira_label reads every issue.
 
 All raise when Jira cannot be reached or refuses: urllib.error.HTTPError with code 404 for a key Jira does not
 know, KeyError when jira_url, jira_email or the token is not set. Jira answers a request it cannot log in as an
@@ -22,7 +22,6 @@ from settings import settings
 
 IN_PROGRESS = settings["jira_in_progress"]
 FIELDS = "summary,issuetype,parent,labels"
-SAFE_LABEL = "non-personal-data"  # the label that allows an issue to be read; the same one jira-connect uses
 
 
 def api_url():
@@ -53,8 +52,8 @@ def call(path, body=None):
 
 
 def safe(fields):
-    """Whether an issue's labels include SAFE_LABEL; an issue can have several labels."""
-    return SAFE_LABEL in (fields.get("labels") or [])
+    """Whether an issue may be read: its labels include jira_label, or jira_label is empty."""
+    return not settings["jira_label"] or settings["jira_label"] in (fields.get("labels") or [])
 
 
 def issue(key):
@@ -66,8 +65,9 @@ def issue(key):
 
 
 def search(condition):
-    """The issues assigned to you that meet a JQL condition and have the SAFE_LABEL label (among others)."""
-    body, issues = {"jql": f'assignee = currentUser() AND labels = "{SAFE_LABEL}" AND {condition}',
+    """The issues assigned to you that meet a JQL condition and may be read."""
+    label = f'labels = "{settings["jira_label"]}" AND ' if settings["jira_label"] else ""
+    body, issues = {"jql": f"assignee = currentUser() AND {label}{condition}",
                     "fields": FIELDS.split(","),
                     "maxResults": 100}, []
     while True:

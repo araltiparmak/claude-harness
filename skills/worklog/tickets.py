@@ -57,8 +57,7 @@ class Jira:
     @staticmethod
     def recent(known):
         """Whether Jira did not know the key less than UNKNOWN_DAYS ago, or refused it today: an issue without the
-        non-personal-data label (jira.SAFE_LABEL) gives only its key, and is asked again the next day, in case the
-        label was added."""
+        jira_label label gives only its key, and is asked again the next day, in case the label was added."""
         if "unknown" in known:
             return str(date.today() - timedelta(days=UNKNOWN_DAYS)) < known["unknown"]
         return known.get("refused") == str(date.today())

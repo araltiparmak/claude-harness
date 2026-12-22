@@ -26,7 +26,7 @@ import tickets
 import worklog as w
 from settings import DEV
 
-REAL_ISSUE = jira.issue  # Base replaces it
+REAL_ISSUE, REAL_SEARCH = jira.issue, jira.search  # Base replaces them
 ISSUES = {"ABC-1": {"summary": "Export", "type": "Story", "subtask": False, "parent": ""},
           "ABC-2": {"summary": "CSV", "type": "Sub-task", "subtask": True, "parent": "ABC-1"},
           "ABC-3": {"summary": "Typo", "type": "Bug", "subtask": False, "parent": ""},
@@ -198,12 +198,21 @@ class Sorting(Base):
 
     def test_an_issue_without_the_label_shows_by_key_only(self):
         fields = {"summary": "Mail to Jane Doe", "issuetype": {"name": "Story"}, "labels": ["backend"]}
-        self.patch(jira, call=lambda path, body=None: {"fields": fields})
-        self.patch(jira, issue=REAL_ISSUE)
+        asked = []
+        self.patch(jira, call=lambda path, body=None: asked.append(body) or {"fields": fields, "issues": [
+            {"key": "ABC-3", "fields": fields}]})
+        self.patch(jira, issue=REAL_ISSUE, search=REAL_SEARCH, settings={**jira.settings, "jira_label": "public"})
         (t,) = self.collect([session(1, ["ABC-3"])])["tickets"]
         self.assertEqual((t.key, t.own.summary, t.own.type), ("ABC-3", "", ""))
-        fields["labels"].append(jira.SAFE_LABEL)
+        self.assertEqual(jira.search("x"), [])
+        self.assertIn('labels = "public"', asked[-1]["jql"])
+        fields["labels"].append("public")
         self.assertEqual(jira.issue("ABC-3")["summary"], "Mail to Jane Doe")
+        fields["labels"].clear()
+        jira.settings["jira_label"] = ""  # reads every issue
+        self.assertEqual(jira.issue("ABC-3")["summary"], "Mail to Jane Doe")
+        self.assertEqual(len(jira.search("x")), 1)
+        self.assertNotIn("labels", asked[-1]["jql"])
 
 
 class Report(Base):
@@ -250,11 +259,11 @@ class Setup(Base):
         self.patch(configure.subprocess, run=lambda *a, **k: None)  # the check that ends setup
         self.patch(jira, search=lambda condition: [{"key": "ABC-1"}, {"key": "XYZ-2"}, {"key": "ABC-3"}])
         with mock.patch.dict(os.environ, JIRA_API_TOKEN="t"):
-            for answers in (["x.atlassian.net", "me@x.com", "", "", ""], ["", "", "", ""]):  # then all as before
+            for answers in (["x.atlassian.net", "me@x.com", "-", "", "", ""], ["", "", "", "", ""]):  # then all as before
                 quiet(lambda replies: configure.setup("/x/worklog.py", ask=lambda q: next(replies)), iter(answers))
         mine, saved = json.loads(file.read_text()), json.loads(claude.read_text())
-        self.assertEqual((mine["jira_url"], mine["jira_email"], mine["jira_prefixes"]),
-                         ("https://x.atlassian.net", "me@x.com", ["ABC", "XYZ"]))
+        self.assertEqual((mine["jira_url"], mine["jira_email"], mine["jira_label"], mine["jira_prefixes"]),
+                         ("https://x.atlassian.net", "me@x.com", "", ["ABC", "XYZ"]))
         self.assertEqual(saved, {"model": "opus", "cleanupPeriodDays": 90, "hooks": {"SessionEnd": [
             {"hooks": [{"type": "command", "command": "python3 /x/worklog.py record"}]}]}})
 
