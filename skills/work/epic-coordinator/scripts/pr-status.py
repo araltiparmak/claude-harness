@@ -38,7 +38,9 @@ def tail(text):
 
 
 def circleci(url):
-    request = urllib.request.Request(url, headers={"Circle-Token": os.environ["CIRCLECI_TOKEN"]})
+    """The JSON at a URL. The token goes only to CircleCI: a step's output_url can be on another host."""
+    own = url.startswith("https://circleci.com/")
+    request = urllib.request.Request(url, headers={"Circle-Token": os.environ["CIRCLECI_TOKEN"]} if own else {})
     with urllib.request.urlopen(request, timeout=20) as answer:
         return json.load(answer)
 
@@ -110,7 +112,7 @@ def sonar(repo, number):
 
 
 def main(argv):
-    if len(argv) != 4 or argv[2] != "--owner":
+    if len(argv) != 4 or argv[2] != "--owner" or not argv[1].isdigit():
         sys.exit(__doc__)
     repo, number, _, owner = argv
     pr = pull_request(owner, repo, number, FIELDS)

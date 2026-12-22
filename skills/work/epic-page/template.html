@@ -176,9 +176,9 @@
 (async function () {
   if (typeof claude === "undefined") return;
   var L = { todo: "To do", wip: "In progress", done: "Done" }, db = null, can = false;
-  try { db = await claude.use("db"); } catch (e) {}
+  try { db = await claude.use("db"); } catch (e) { /* no database here: the page stays as written */ }
   if (!db) return;
-  try { can = await (await claude.use("user")).canEdit(); } catch (e) {}
+  try { can = await (await claude.use("user")).canEdit(); } catch (e) { /* unknown reader: no status menus */ }
   function badge(task) { return task.querySelector("summary .st"); }
   function paint(task, k) {
     if (!task || !L[k]) return;

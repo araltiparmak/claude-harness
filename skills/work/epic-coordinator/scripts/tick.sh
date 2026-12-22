@@ -14,6 +14,7 @@ out="$(python3 "$HOME/.claude/skills/epic-coordinator/scripts/check.py" "$epic" 
 code=$?
 case "$out" in
   "No change since"*|"Outside working hours."*) exit 0 ;;
+  *) ;;  # something changed, or the check failed: go on
 esac
 
 exec >> tick.log 2>&1

@@ -49,16 +49,16 @@ class Page(HTMLParser):
 
     def handle_endtag(self, tag):
         if tag in [e.tag for e in self.open]:  # <br/> also calls this, and br is never open
-            while self.open.pop().tag != tag:
-                pass
+            closed = None
+            while closed != tag:
+                closed = self.open.pop().tag
 
     def handle_data(self, data):
         for outer in self.open:
             outer.text += data
 
 
-def problems(page):
-    """Yields one line for each rule that the page breaks."""
+def link_problems(page):
     ids = {e.attrs.get("id") for e in page.inner}
     urls = sorted({a.attrs.get("href") or "" for a in page.find("a")})
     listed = {a.attrs.get("href") for refs in page.find("ol", "refs") for a in refs.find("a")}
@@ -69,6 +69,8 @@ def problems(page):
         if url.startswith("http") and url not in listed:
             yield f"ref: {url} is not in References"
 
+
+def badge_problems(page):
     for badge in page.find("span", "st"):
         kinds, text = [c for c in badge.classes if c.startswith("st-")], badge.text.strip()
         if len(kinds) != 1 or kinds[0] not in STATUS:
@@ -76,6 +78,8 @@ def problems(page):
         elif text != STATUS[kinds[0]]:
             yield f"status: {kinds[0]} shows '{text}'"
 
+
+def task_problems(page):
     tasks = page.find("details", "spec")
     for task in tasks:
         if not any(criteria.find("li") for criteria in task.find("ul", "ac")):
@@ -84,10 +88,15 @@ def problems(page):
         yield f"tests: the last task {tasks[-1].attrs.get('id')} is not type QA"
 
 
+def problems(page):
+    """One line for each rule that the page breaks."""
+    return [*link_problems(page), *badge_problems(page), *task_problems(page)]
+
+
 def main(argv):
     if len(argv) != 1:
         sys.exit(__doc__)
-    found = list(problems(Page(Path(argv[0]).read_text(encoding="utf-8")).root))
+    found = problems(Page(Path(argv[0]).read_text(encoding="utf-8")).root)
     print("\n".join(found) or "OK")
     return 1 if found else 0
 

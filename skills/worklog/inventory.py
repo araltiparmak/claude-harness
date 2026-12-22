@@ -26,6 +26,7 @@ PROJECTS = CLAUDE / "projects"
 SETTINGS = CLAUDE / "settings.json"
 STATE = HOME / ".claude.json"  # MCP servers of the user and local scopes
 PLUGINS = CLAUDE / "plugins"
+SKILL_FILE = "SKILL.md"
 CHARS = 3  # characters per token, which gives what /context shows for a skill
 
 
@@ -91,8 +92,8 @@ def skills(roots=()):
     """{name: (kind, tokens)} of the skills in ~/.claude/skills, the synced account skills included."""
     found = {}
     for entry in sorted(SKILLS.iterdir()) if SKILLS.is_dir() else []:
-        if (entry / "SKILL.md").is_file():
-            found[entry.name] = (kind_of(entry, roots), tokens(entry / "SKILL.md"))
+        if (entry / SKILL_FILE).is_file():
+            found[entry.name] = (kind_of(entry, roots), tokens(entry / SKILL_FILE))
     for file in sorted(SKILLS.glob("synced/*/*/SKILL.md")):
         found.setdefault(file.parent.name, ("account", tokens(file)))
     return found
@@ -221,7 +222,7 @@ def items(roots=()):
     found, installed = [], skills(roots)
     for name, (kind, cost) in installed.items():
         if cost:
-            names = {name} | (history(SKILLS / name / "SKILL.md")[1] - set(installed))
+            names = {name} | (history(SKILLS / name / SKILL_FILE)[1] - set(installed))
             found.append(Item(name, kind, cost, name, "", names | ({":" + name} if kind == "account" else set())))
     others = servers()
     listed = plugins()

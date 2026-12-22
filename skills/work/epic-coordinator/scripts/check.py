@@ -116,6 +116,12 @@ def read_prs(cfg, repos, prs, me):
     return lines
 
 
+def merged_bases(prs, key):
+    """The merged PRs of the same repo whose branch this PR still has as its base."""
+    return [other for other, pr in prs.items()
+            if repo_of(other) == repo_of(key) and pr["head"] == prs[key]["base"] and pr["state"] == "MERGED"]
+
+
 def blockers(prs):
     """{"repo#n kind": detail} of what holds up each open PR."""
     found, now = {}, datetime.now(timezone.utc)
@@ -128,9 +134,8 @@ def blockers(prs):
             found[f"{key} changes-requested"] = pr["url"]
         if pr["mergeable"] == "CONFLICTING":
             found[f"{key} conflict"] = f"base {pr['base']}"
-        for other, base in prs.items():
-            if repo_of(other) == repo_of(key) and base["head"] == pr["base"] and base["state"] == "MERGED":
-                found[f"{key} rebase"] = f"base PR {other} merged"
+        for other in merged_bases(prs, key):
+            found[f"{key} rebase"] = f"base PR {other} merged"
         for thread in pr["threads"]:
             if now - datetime.fromisoformat(thread["at"].replace("Z", "+00:00")) > STALE_THREAD:
                 found[f"{key} thread {thread['where']}"] = f"{thread['by']}: {thread['text']}"

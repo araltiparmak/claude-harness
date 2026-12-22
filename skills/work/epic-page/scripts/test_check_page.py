@@ -13,7 +13,7 @@ REFERENCES = '<ol class="refs"><li id="r1"><a href="https://example.com/a">A</a>
 
 
 def problems(html):
-    return list(check.problems(check.Page(html).root))
+    return check.problems(check.Page(html).root)
 
 
 class CheckPage(unittest.TestCase):

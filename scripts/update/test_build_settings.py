@@ -38,7 +38,9 @@ class BuildSettings(unittest.TestCase):
         both = {"env": {"A": "3", "B": "2"}, "allow": ["x", "y"], "theme": "dark"}
         self.assertEqual(self.live(), both)
         self.assertEqual(self.install(b, "b").returncode, 0)
-        self.assertEqual({**self.live(), "allow": sorted(self.live()["allow"])}, both)
+        live = self.live()
+        live["allow"].sort()
+        self.assertEqual(live, both)
 
     def test_an_entry_added_outside_stays(self):
         self.install({"plugins": {"a": True}})

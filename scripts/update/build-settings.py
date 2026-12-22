@@ -66,21 +66,25 @@ def remove(live, last):
 def changes(live, last, new, path=""):
     """The repo's entries that something else changed or took out of live, one line each."""
     if isinstance(new, dict) and isinstance(live, dict):
-        last = last if isinstance(last, dict) else {}
-        for key, value in new.items():
-            name = f"{path}.{key}" if path else key
-            if name in SESSION:
-                continue
-            if key in live:
-                yield from changes(live[key], last.get(key), value, name)
-            elif key in last:
-                yield f"{name}: gone, repo has {json.dumps(value)}"
+        yield from key_changes(live, last if isinstance(last, dict) else {}, new, path)
     elif isinstance(new, list) and isinstance(live, list):
         for item in last if isinstance(last, list) else []:
             if item in new and item not in live:
                 yield f"{path}: gone, repo has {json.dumps(item)}"
     elif live not in (last, new):
         yield f"{path}: live {json.dumps(live)}, repo {json.dumps(new)}"
+
+
+def key_changes(live, last, new, path):
+    """changes() for each key of an object."""
+    for key, value in new.items():
+        name = f"{path}.{key}" if path else key
+        if name in SESSION:
+            continue
+        if key in live:
+            yield from changes(live[key], last.get(key), value, name)
+        elif key in last:
+            yield f"{name}: gone, repo has {json.dumps(value)}"
 
 
 def main():

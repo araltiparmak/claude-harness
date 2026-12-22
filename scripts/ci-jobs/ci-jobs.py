@@ -16,6 +16,7 @@ Env: CIRCLECI_TOKEN, a CircleCI personal API token. Needs gh, signed in.
 import functools
 import json
 import os
+import re
 import subprocess
 import sys
 import urllib.error
@@ -98,7 +99,8 @@ def snapshot():
 
 def approve(workflow, job_id):
     """Approves one job, after a check that it still waits in that workflow and that the config names it."""
-    workflow = urllib.parse.quote(workflow, safe="")
+    if not re.fullmatch(r"[\w-]+", workflow):  # it goes into the API path
+        raise ValueError("not a workflow id")
     jobs = circleci(f"workflow/{workflow}/job")["items"]
     if not any(job["id"] == job_id and approvable(job) for job in jobs):
         raise ValueError("it no longer waits, or approval_jobs in the config does not name it")

@@ -30,7 +30,7 @@ class CIJobs(unittest.TestCase):
             patch = mock.patch.object(ci, name, stand_in)
             patch.start()
             self.addCleanup(patch.stop)
-        patch = mock.patch.object(ci.subprocess, "run", lambda *args, **kwargs: self.gh)
+        patch = mock.patch.object(ci.subprocess, "run", return_value=self.gh)
         patch.start()
         self.addCleanup(patch.stop)
         token = mock.patch.dict(ci.os.environ, {"CIRCLECI_TOKEN": "made-up"})
@@ -54,7 +54,7 @@ class CIJobs(unittest.TestCase):
         out = io.StringIO()
         stdin = SimpleNamespace(isatty=lambda: answer is not None)
         with contextlib.redirect_stdout(out), mock.patch.object(ci.sys, "stdin", stdin), \
-                mock.patch("builtins.input", lambda _: answer):
+                mock.patch("builtins.input", return_value=answer):
             try:
                 ci.main(list(args))
             except SystemExit as stop:
@@ -70,7 +70,8 @@ class CIJobs(unittest.TestCase):
         self.assertEqual(self.approved, [WEB])
 
     def test_only_a_waiting_job_of_the_config_can_be_approved(self):
-        for workflow, job in (("web", "dddddddd-4444"), ("api", "cccccccc-3333"), ("api", WEB)):
+        for workflow, job in (("web", "dddddddd-4444"), ("api", "cccccccc-3333"), ("api", WEB),
+                              ("../api", API)):
             with self.assertRaises(ValueError):
                 ci.approve(workflow, job)
         self.assertEqual(self.approved, [])
@@ -102,7 +103,7 @@ class CIJobs(unittest.TestCase):
         self.assertEqual(self.approved, [])
         self.assertEqual(ask("/api/approve", dev, Origin=site), (200, "{}"))
         self.assertEqual(self.approved, [API])
-        self.gh = SimpleNamespace(returncode=1, stderr="gh auth login\n", stdout="")
+        self.gh.returncode, self.gh.stderr = 1, "gh auth login\n"
         self.assertEqual(ask("/api/prs"), (502, '{"error": "gh failed: gh auth login"}'))
 
 

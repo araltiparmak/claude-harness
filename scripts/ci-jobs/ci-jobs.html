@@ -11,7 +11,9 @@
     --muted: light-dark(#64748b, #94a3b8); --line: light-dark(#e2e8f0, #1e293b);
   }
   /* The state or the environment of a thing is a class that sets one colour, --c. A plain row takes none from its box. */
-  .row { --c: transparent; }
+  .row { --c: transparent; display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap;
+         padding: 6px 10px; border-radius: 6px; margin-top: 4px;
+         background: color-mix(in srgb, var(--c) 10%, transparent); }
   .ok { --c: light-dark(#15803d, #4ade80); }
   .fail { --c: light-dark(#dc2626, #f87171); }
   .run { --c: light-dark(#0284c7, #38bdf8); }
@@ -56,8 +58,6 @@
   .strip span { flex: 1; height: 6px; border-radius: 3px; background: var(--c); }
   .strip .idle { opacity: .4; }
 
-  .row { display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap; padding: 6px 10px; border-radius: 6px;
-         margin-top: 4px; background: color-mix(in srgb, var(--c) 10%, transparent); }
   .row .name { flex: 1; }
   .row .msg { flex-basis: 100%; }
   .env { font: 700 10.5px/1 ui-sans-serif, -apple-system, "Segoe UI", sans-serif; letter-spacing: .06em;
@@ -83,7 +83,7 @@
   <div id="error"></div>
   <div id="list"></div>
 </main>
-<script>
+<script type="module">
 const list = document.getElementById("list");
 const stamp = document.getElementById("stamp");
 const summary = document.getElementById("summary");
@@ -264,9 +264,9 @@ async function load(force = false) {
 }
 
 document.getElementById("refresh").onclick = () => load(true);
-load();
 setInterval(load, 30000);
 setInterval(ago, 5000);
+await load();
 </script>
 </body>
 </html>
