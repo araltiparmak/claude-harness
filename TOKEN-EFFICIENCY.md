@@ -1,84 +1,58 @@
 # Token efficiency
 
-Everything that loads at session start costs tokens on every turn: tool schemas, skill descriptions, `CLAUDE.md`, plugin hooks. Keep that small, and measure with `/context` before and after a change.
+Every turn sends the whole context again: the conversation, `CLAUDE.md` files, skill descriptions, MCP tool names. Keep it small, and measure with `/context` before and after a change.
 
-## Rule of thumb
+Go through the list on a new machine, and again every few months. High impact cuts tokens on every turn of every session, or stops a large waste; low is a small or indirect saving. Optional items are a trade-off, the rest are recommended.
 
-Load a thing only where it is used. Scope order, from cheapest to most expensive:
+## Mindset
 
-1. Not installed.
-2. Installed for one project (`--scope project` or `local`).
-3. Installed for the user (every session pays).
+Less is more: a requirement you drop or a line you delete costs nothing now and nothing in every later session.
 
-## Checklist
+- **Negotiate the scope before you build** (high): ask which requirements can go. There is less to build now, and less code for later sessions to search and read.
+- **Ask for the smallest change that solves the problem** (medium): push back on extra abstractions, options and changes made "while I am here".
+- **Delete what nobody uses** (medium): dead code, old features, stale docs, finished experiments. Move projects you stopped working on out of `~/dev`.
+- **Merge or close a PR before you open the next one** (medium): an open PR drifts into conflicts, needs its context read again later, and keeps a `/ship` or `/steward` watch running for up to 7 days.
+- **Ask for the answer, not a report** (medium, optional): output tokens cost five times as much as input tokens.
 
-Run through it on a new machine, and again every few months.
+## Setup, once per machine
 
-- [ ] Keep Claude Code current. The native installer updates itself unless `DISABLE_AUTOUPDATER` is set (`claude doctor` shows `Auto-updates: enabled`); `claude update` updates now. Releases cut tokens (MCP tools, for example, now load as names, and a tool's schema only when Claude calls it), but they also add built-in plugins. After an update, open `/plugin`, tab Built-in, and turn off what you do not use, such as `cc-plugin-easel` (a tool that draws charts) or `cc-plugin-plugin-authoring` (a skill for writing mods): `/plugin disable <name>@builtin`.
-- [ ] Run `/context-report` and remove what it lists as unused, in the place its last lines name for that kind.
-- [ ] Turn off the claude.ai skills you never use, for example `docx` and `pptx` if you never make Office files: `"skillOverrides": {"docx": "off", "pptx": "off"}`. Claude Code stops loading them; claude.ai chats keep them. Keep `computer-use` and the browser skills if Claude should use the desktop or a browser.
-- [ ] Turn off the claude.ai connectors Claude Code does not need: `"deniedMcpServers": [{"serverName": "claude.ai Gmail"}]`, with the name `/mcp` shows. The connector stays in claude.ai chats. `"disableClaudeAiConnectors": true` turns off all of them; `/mcp` turns one off in one project.
-- [ ] Look for an MCP server that loads twice: one service from two places, each adding its own tools. For example, a plugin that brings the GitHub MCP server, plus the same server added by hand with `claude mcp add`; or the Notion connector from claude.ai, plus a local Notion server. In `/mcp` or `/context-report`, that shows as two entries for one service. Keep one.
-- [ ] Move a skill only one project uses into that project's `.claude/skills`.
-- [ ] Keep `CLAUDE.md` files in parent folders (such as `~/dev/CLAUDE.md`) short: every project below them reads them on every turn.
-- [ ] Disable a project plugin in a project that does not use it.
+- **Install with the native installer, and turn off the built-in plugins each update adds** (medium): `curl -fsSL https://claude.ai/install.sh | bash` updates itself (`claude doctor` shows `Auto-updates: enabled`). Homebrew and WinGet do not by default, and npm only if its global folder is writable. After an update, run `/plugin disable <name>@builtin` for what you do not use in the Built-in tab of `/plugin`, such as `cc-plugin-easel` (draws charts) or `cc-plugin-plugin-authoring` (writes mods).
+- **Keep every repo under `~/dev`, and open new terminals there** (low, optional): Claude finds a project by name with one `ls ~/dev`.
+- **Lower the auto-compact window** (medium, optional): later turns cost less, but the summary loses some detail. `claude/settings.json` sets `"autoCompactWindow": 250000`; the default is about 400,000 on current models. Leave auto-compact itself on, which is the default.
 
-## Plugins
+## CLAUDE.md files
 
-- Install with project scope unless every project uses the plugin: `claude plugin install <name> --scope project` from the project folder.
-- Audit with `claude plugin list`, and remove what went unused for a month.
+- **Give each repo a `CLAUDE.md`, and keep every `CLAUDE.md` short** (high): `/init` writes a first draft. Keep the build and test commands, the folder layout and the rules the code does not show, and leave out what the code or the README already says. Long reference material goes in a doc, named by its path.
+- **A short `~/dev/CLAUDE.md` as a map of your projects** (low, optional): name to folder, and which projects look alike. Every repo below it loads it too, so keep it a map, not rules.
 
-## MCP servers
+## What loads into every session
 
-An MCP server adds all of its tool names to every session; a CLI costs nothing until it is called.
+Load a thing only where it is used: not installed is cheapest, then installed for one project (`--scope project` or `local`), then for the user, which every session pays for.
 
-- Prefer a CLI when one exists: `gh` instead of the GitHub MCP, `cf` instead of a Cloudflare MCP, the `supabase` and `aws` CLIs the same way. For SonarQube Cloud, the `sonar` skill reads the web API instead of the SonarQube MCP server.
-- Keep user-scope MCP servers at zero. Add a server only in the repo that needs it, from that repo's folder: `claude mcp add --scope project <name> ...`.
-- Playwright MCP returns large page snapshots: keep it in the repos that test a UI.
-- Turn a server off for one session with `/mcp`.
-
-## claude.ai connectors
-
-Connectors and plugins synced from the claude.ai account load in every session.
-
-- A synced plugin turns off with `claude plugin disable <name>@synced --scope user`. That writes `"<name>@synced": false` into the live settings, so copy it into `enabledPlugins` in `claude/settings.json` before the next `update.sh`.
-- A connector (Gmail, Drive, Notion, ...) turns off for Claude Code with `{"serverName": "claude.ai <Name>"}` under `deniedMcpServers`, and stays in claude.ai chats. Disconnecting it on claude.ai (Settings → Connectors) removes it there too.
-
-## Skills
-
-Each skill puts its `description` into every session.
-
-- `skillOverrides` in the settings turns a skill off without touching its files: `"off"` hides it, `"user-invocable-only"` keeps `/name` but hides it from Claude, `"name-only"` drops the description. It covers your own and claude.ai skills, not plugin skills.
-- Keep one trigger phrase per distinct case and cut the synonyms. A description too short to fire costs more than its tokens.
-- Add `disable-model-invocation: true` only to skills you always type by name: their description stays out of context, and Claude never starts them on its own.
-- List only the skills you use in `external-skills.yaml`, and delete the line of a skill that never fires. `/context-report` lists the skills, plugins and MCP servers no session used, and where to remove each.
-
-## Instructions
-
-- Keep `~/.claude/CLAUDE.md` and project `CLAUDE.md` files short. Every line is read on every turn.
-- Put long reference material in a doc and point to it by path.
-- Leave out of `CLAUDE.md` what the code or the README already says.
+- **Run `/worklog context` and remove what it lists as unused** (high): its last lines give the setting or command that turns off each item.
+- **Prefer a CLI to an MCP server** (high): a server adds its tool names and instructions to every session, a CLI costs nothing until it runs. `gh` instead of the GitHub MCP, `cf` instead of a Cloudflare MCP, `aws`, `supabase`, and the `sonar` skill instead of the SonarQube MCP.
+- **Keep user-scope MCP servers at zero** (high): add a server only in the repo that needs it, from its folder: `claude mcp add --scope project <name> ...`. Playwright MCP returns large page snapshots, so it belongs only in repos that test a UI. `/mcp` turns a server off for the current project.
+- **Turn off what claude.ai syncs and you do not use** (medium): all of it stays in claude.ai chats.
+  - Connectors: `"deniedMcpServers": [{"serverName": "claude.ai Gmail"}]`, with the name `/mcp` shows, or `"disableClaudeAiConnectors": true` for all. Disconnecting one on claude.ai removes it there too.
+  - Skills: `"skillOverrides": {"docx": "off"}`; `"user-invocable-only"` keeps `/name`, `"name-only"` drops the description. This works for your own skills too, but not for plugin skills. Keep `computer-use` and the browser skills if Claude should use the desktop or a browser.
+  - Plugins: `claude plugin disable <name>@synced --scope user` writes to the live settings, and `update.sh` leaves it there. To have it on every computer, copy its line into `enabledPlugins` in `claude/settings.json`.
+- **Look for an MCP server that loads twice** (medium): one service at two addresses, such as the Notion connector plus a local Notion server. Keep one. Claude Code itself skips a plugin or connector with the same address as a server you added.
+- **Install plugins and skills only in the project that uses them** (medium): `claude plugin install <name> --scope project` from its folder; a skill goes in its `.claude/skills`. Check `claude plugin list` every month, and remove or disable what went unused.
+- **Keep skill descriptions lean** (low): one trigger phrase per case, no synonyms; a description too short to fire costs more than its tokens. A skill you always type by name gets `disable-model-invocation: true`, which keeps its description out of context.
+- **Before you add a plugin, MCP server or skill, ask three questions** (medium): is there a CLI? Which single project needs it? What does `/context` show before and after?
 
 ## Settings
 
-- Opus at medium effort by default (`modelSettings`, which `/effort` writes). `update.sh` puts the default back, so a change made with `/model` or `/effort` lasts until the next run. Raise it with `/effort high` for hard debugging or design; switch to Sonnet with `/model` for quick questions.
-- Subagents run on the session's model: code review and other judgment work hands off to them. Give a custom search agent `model: haiku` in its own definition for cheap sweeps.
-- Keep `autoCompactEnabled` on.
-- Reads of build output (`node_modules`, `dist`, `.next`, `coverage`), Terraform caches (`.terraform`, `.terragrunt-cache`) and lock files are denied, at any depth. The rules also block Bash commands that read those paths, so a check that must read them belongs inside a script. To read one on purpose, allow that path for the session.
-- The status line runs the globally installed `ccstatusline` (`npm i -g ccstatusline`), not `npx -y ...@latest`, so a refresh makes no network lookup.
+- **Opus at medium effort by default; change model or effort between tasks** (high): `/effort high` for hard debugging or design, Sonnet with `/model` for quick questions. Each model has its own cache, so the first turn after `/model` reads the whole context again: switch at the start of a task. `update.sh` puts the model back.
+- **Deny reads of build output, caches and lock files** (medium): `node_modules`, `dist`, `.next`, `coverage`, `.terraform`, `.terragrunt-cache` and lock files, at any depth. The rules also stop shell commands such as `cat`, so a project check that needs these files belongs in a script. No allow rule lifts a deny: to show Claude such a file, type `! head -50 yarn.lock` in the prompt.
+- **Give a custom search agent `model: haiku`** (low, optional): subagents otherwise run on the session's model.
 
 ## Habits
 
-- Start Claude Code in the project folder, not a parent folder or `~`. Only that project's `CLAUDE.md`, skills, settings, plugins and MCP servers load, Claude does not have to search for the project, and its searches cover fewer files.
-- `/clear` between unrelated tasks, `/compact` with a focus note before the context is full.
-- A subagent for broad searches and noisy output; only its summary returns.
-
-## Measuring
-
-`/context` (what fills it now), `/cost` and the status line (spend), `/insights` (recent sessions). `codeburn` and `agentsview` (Homebrew) break the logs in `~/.claude/projects/` down by task, model and project.
-
-## Before adding a plugin, MCP server or skill
-
-1. Is there a CLI that does it?
-2. Which single project needs it? Install it there.
-3. What does `/context` show before and after?
+- **Start Claude in the repo you work on** (high): not in `~/dev` or `~`. Only that project's `CLAUDE.md`, skills, settings, plugins and MCP servers load, and searches cover fewer files.
+- **Stay with a task until it is done, then `/clear`** (high): every turn pays for the whole context, so fewer and fuller turns cost less. Give the full task up front, put all feedback in one message, and answer while the cache is warm: one hour on a subscription, 5 minutes on an API key or usage credits.
+- **`/compact` with a focus note before the context is full, or before a long break** (medium, optional): after the break the cache is gone, and the summary itself reads the whole history at the full price. Claude Code compacts a large idle session on its own (`idleCompaction`).
+- **Name the file in your prompt** (medium, optional): a path or `@file` saves the search turns.
+- **Use a subagent for broad searches and noisy output** (medium): only its summary comes back. It starts with no context, so use it when the output would otherwise stay in your session.
+- **Keep CI fast, and quiet when it fails** (medium, optional): each check on a run is a turn, and a failing job can print thousands of log lines. Print only the failing tests and the error.
+- **Measure** (low): `/context` (what fills it now), `/cost` and the status line (spend), `/insights` (recent sessions). `codeburn` and `agentsview` (Homebrew) break the logs in `~/.claude/projects/` down by task, model and project.

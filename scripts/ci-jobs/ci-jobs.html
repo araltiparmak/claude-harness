@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CI Jobs</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#f4f6fa, #0b1120); --card: light-dark(#ffffff, #111a2e); --text: light-dark(#0f172a, #e2e8f0);
+    --muted: light-dark(#64748b, #94a3b8); --line: light-dark(#e2e8f0, #1e293b);
+  }
+  /* The state or the environment of a thing is a class that sets one colour, --c. A plain row takes none from its box. */
+  .row { --c: transparent; display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap;
+         padding: 6px 10px; border-radius: 6px; margin-top: 4px;
+         background: color-mix(in srgb, var(--c) 10%, transparent); }
+  .ok { --c: light-dark(#15803d, #4ade80); }
+  .fail { --c: light-dark(#dc2626, #f87171); }
+  .run { --c: light-dark(#0284c7, #38bdf8); }
+  .hold { --c: light-dark(#4f46e5, #a5b4fc); }
+  .idle { --c: var(--muted); }
+  .dev { --c: light-dark(#3f7d56, #8fd4a8); }
+  .test { --c: light-dark(#c2410c, #fb923c); }
+  .staging { --c: light-dark(#1d4ed8, #60a5fa); }
+  .prod { --c: light-dark(#be123c, #fb7185); }
+
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.45 ui-sans-serif, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 900px; margin: 0 auto; padding: 24px 16px 48px; }
+  a { color: inherit; }
+  .mono { font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; overflow-wrap: anywhere; }
+  .muted { color: var(--muted); font-size: 13px; }
+
+  header, #summary, .head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  header, #summary { margin-bottom: 16px; }
+  h1 { font-size: 20px; margin: 0; }
+  #stamp { flex: 1; }
+  button { font: inherit; border: 1px solid var(--line); background: var(--card); color: var(--text);
+           border-radius: 6px; padding: 4px 12px; cursor: pointer; }
+  button:hover { border-color: var(--muted); }
+  button:disabled { opacity: .5; cursor: default; }
+  .row button { background: var(--c); color: light-dark(#ffffff, #0b1120); border-color: var(--c); font-weight: 600; }
+
+  .chip { padding: 4px 10px; border-radius: 999px; background: var(--card); color: var(--c, inherit);
+          border: 1px solid var(--c, var(--line)); font-size: 13px; }
+  #error, .msg { color: light-dark(#dc2626, #f87171); }
+
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+            padding: 14px 16px; margin: 12px 0; }
+  section.hold, section.fail { border-left: 3px solid var(--c); }
+  .ref { font-weight: 600; text-decoration: none; }
+  .ref .muted { font-size: inherit; font-weight: 400; }
+  .ticket { font-size: 12px; font-weight: 600; }
+  .wf { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .wf .head a { margin-left: auto; }
+  .strip { display: flex; gap: 3px; margin: 8px 0; }
+  .strip span { flex: 1; height: 6px; border-radius: 3px; background: var(--c); }
+  .strip .idle { opacity: .4; }
+
+  .row .name { flex: 1; }
+  .row .msg { flex-basis: 100%; }
+  .env { font: 700 10.5px/1 ui-sans-serif, -apple-system, "Segoe UI", sans-serif; letter-spacing: .06em;
+         text-transform: uppercase; color: var(--c); border: 1px solid; border-radius: 4px; padding: 3px 5px;
+         margin-right: 8px; }
+  .status { font-size: 12px; font-weight: 600; white-space: nowrap; color: var(--c); }
+  .status::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+                    background: currentColor; margin-right: 6px; }
+
+  details { margin-top: 6px; }
+  summary { cursor: pointer; }
+  details .row { margin: 0; border-radius: 0; border-top: 1px solid var(--line); padding: 4px 10px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>CI jobs of my open PRs</h1>
+    <span id="stamp" class="muted">loading...</span>
+    <button id="refresh">Refresh</button>
+  </header>
+  <div id="summary"></div>
+  <div id="error"></div>
+  <div id="list"></div>
+</main>
+<script type="module">
+const list = document.getElementById("list");
+const stamp = document.getElementById("stamp");
+const summary = document.getElementById("summary");
+const errorBox = document.getElementById("error");
+
+// The colour class of each CircleCI status; any other status is idle.
+const KINDS = {
+  success: "ok", on_hold: "hold", running: "run", queued: "run",
+  failed: "fail", failing: "fail", error: "fail", infrastructure_fail: "fail", timedout: "fail", unauthorized: "fail",
+};
+const kind = s => KINDS[s] || "idle";
+const openJobs = new Set();   // workflow ids whose full job list is open; kept across refreshes
+const rowErrors = new Map();  // job id -> last approve error; kept across refreshes
+let busy = 0;                 // approvals in flight; auto refresh waits for them
+let lastLoad = 0;
+
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children.filter(c => c !== null && c !== undefined && c !== false));
+  return node;
+}
+
+const words = s => s.replaceAll("_", " ");
+
+function status(s, colour = kind(s)) {
+  return el("span", { className: `status ${colour}`, textContent: words(s) });
+}
+
+function chip(colour, n, label) {
+  return el("span", { className: `chip ${colour}` }, el("b", { textContent: n }), ` ${label}`);
+}
+
+async function approve(button, workflow, job) {
+  button.disabled = true;
+  button.textContent = "Approving...";
+  busy++;
+  try {
+    const res = await fetch("/api/approve", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ workflow, job }),
+    });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error);
+    rowErrors.delete(job);
+  } catch (e) {
+    rowErrors.set(job, `Approve failed: ${e.message}`);
+  } finally {
+    busy--;
+  }
+  load(true);
+}
+
+// The environment a deploy job targets, from a dev/test/staging/prod part of its name.
+const ENVS = ["dev", "test", "staging", "prod"];
+function envOf(name) {
+  if (!/deploy/i.test(name)) return null;
+  const parts = new Set(name.toLowerCase().split(/[-_.\s]+/));
+  return ENVS.find(e => parts.has(e)) || null;
+}
+
+// One job. In the list of the jobs that need you (withAction) it has its colour, its button and its last error.
+function jobRow(wf, job, withAction) {
+  const env = envOf(job.name);
+  let colour = "", button = null;
+  if (withAction && job.approvable) {
+    colour = env || "hold";
+    button = el("button", { textContent: "Approve" });
+    button.onclick = () => approve(button, wf.id, job.id);
+  } else if (withAction && kind(job.status) === "fail") {
+    colour = "fail";
+  }
+  const msg = withAction && rowErrors.get(job.id);
+  return el("div", { className: `row ${colour}` },
+    el("span", { className: "name mono" }, env && el("span", { className: `env ${env}`, textContent: env }), job.name),
+    status(job.status, colour || undefined),
+    button,
+    msg && el("span", { className: "msg", textContent: msg }));
+}
+
+function workflow(wf) {
+  const notable = wf.jobs.filter(j => j.approvable || ["fail", "run"].includes(kind(j.status)));
+  const done = wf.jobs.filter(j => j.status === "success").length;
+  const strip = el("div", { className: "strip" },
+    ...wf.jobs.map(j => el("span", { className: kind(j.status), title: `${j.name}: ${words(j.status)}` })));
+  const all = el("details", { open: openJobs.has(wf.id) },
+    el("summary", { className: "muted", textContent: `All ${wf.jobs.length} jobs (${done} succeeded)` }),
+    ...wf.jobs.map(j => jobRow(wf, j, false)));
+  all.ontoggle = () => all.open ? openJobs.add(wf.id) : openJobs.delete(wf.id);
+  return el("div", { className: "wf" },
+    el("div", { className: "head" },
+      el("strong", { textContent: wf.name }), status(wf.status),
+      el("a", { className: "muted", href: wf.url, target: "_blank", rel: "noopener", textContent: "Open in CircleCI ↗" })),
+    strip,
+    ...notable.map(j => jobRow(wf, j, true)),
+    all);
+}
+
+// Links to the Jira keys (ABC-123) in a PR's title and branch, in order, without repeats.
+function ticketLinks(pr, jira) {
+  if (!jira.url || !jira.prefixes.length) return [];
+  const re = new RegExp(String.raw`\b(?:${jira.prefixes.join("|")})-\d+\b`, "gi");
+  const keys = new Set((`${pr.title} ${pr.branch}`.match(re) || []).map(key => key.toUpperCase()));
+  return [...keys].map(key => el("a", {
+    className: "ticket", href: `${jira.url}/browse/${key}`, target: "_blank", rel: "noopener", textContent: `${key} ↗`,
+  }));
+}
+
+// The colour of a PR's box: fail when something failed, hold when an approval waits.
+function boxColour(pr) {
+  const jobs = pr.workflows.flatMap(wf => wf.jobs);
+  if (pr.error || jobs.some(j => kind(j.status) === "fail")) return "fail";
+  return jobs.some(j => j.approvable) ? "hold" : "";
+}
+
+function render(prs, jira) {
+  const jobs = prs.flatMap(pr => pr.workflows.flatMap(wf => wf.jobs));
+  const waiting = jobs.filter(j => j.approvable).length;
+  const failed = jobs.filter(j => kind(j.status) === "fail").length;
+  const running = jobs.filter(j => kind(j.status) === "run").length;
+  document.title = waiting ? `(${waiting}) CI Jobs` : "CI Jobs";
+
+  summary.replaceChildren(...[
+    chip("", prs.length, prs.length === 1 ? "open PR" : "open PRs"),
+    waiting > 0 && chip("hold", waiting, waiting === 1 ? "approval waits" : "approvals wait"),
+    failed > 0 && chip("fail", failed, failed === 1 ? "job failed" : "jobs failed"),
+    running > 0 && chip("run", running, "running"),
+  ].filter(Boolean));
+
+  if (!prs.length) {
+    list.replaceChildren(el("section", { textContent: "No open pull requests." }));
+    return;
+  }
+  const owners = new Set(prs.map(pr => pr.repo.split("/")[0]));
+  const oneOwner = owners.size === 1;
+  list.replaceChildren(...prs.map(pr => {
+    const [owner, name] = pr.repo.split("/");
+    return el("section", { className: boxColour(pr) },
+      el("div", { className: "head" },
+        el("a", { className: "ref", href: pr.url, target: "_blank", rel: "noopener" },
+          !oneOwner && el("span", { className: "muted", textContent: `${owner}/` }),
+          `${name}#${pr.number}`),
+        el("span", { textContent: pr.title }),
+        ...ticketLinks(pr, jira)),
+      el("div", { className: "muted mono", textContent: pr.branch }),
+      (pr.error || !pr.workflows.length) &&
+        el("div", { className: "muted", textContent: pr.error || "No pipeline for this branch." }),
+      ...pr.workflows.map(workflow));
+  }));
+}
+
+function age(seconds) {
+  if (seconds < 5) return "just now";
+  return seconds < 60 ? `${seconds} s ago` : `${Math.floor(seconds / 60)} min ago`;
+}
+
+function ago() {
+  if (lastLoad) stamp.textContent = `updated ${age(Math.round((Date.now() - lastLoad) / 1000))} · auto refresh every 30 s`;
+}
+
+let loading = false;
+async function load(force = false) {
+  if (loading || (busy && !force)) return;
+  loading = true;
+  stamp.textContent = "refreshing...";
+  try {
+    const res = await fetch("/api/prs");
+    const body = await res.json();
+    if (!res.ok) throw new Error(body.error);
+    errorBox.textContent = "";
+    render(body.prs, body.jira);
+    lastLoad = Date.now();
+  } catch (e) {
+    errorBox.textContent = `Could not load: ${e.message}`;
+  } finally {
+    loading = false;
+    ago();
+  }
+}
+
+document.getElementById("refresh").onclick = () => load(true);
+setInterval(load, 30000);
+setInterval(ago, 5000);
+await load();
+</script>
+</body>
+</html>

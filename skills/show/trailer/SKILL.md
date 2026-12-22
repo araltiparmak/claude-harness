@@ -1,56 +1,47 @@
 ---
 name: trailer
-description: Builds a movie-themed HTML slide deck as an Artifact - a trailer for a team result, hackathon, demo or launch - on a dark night field with soft glows, scan lines, a HUD corner frame, poster type, a gate-vs-guardrail picture and a rolling film-credits ending. Use when the user asks for a movie, film, trailer or cinematic theme for slides, or for the "hackathon deck" style.
+description: Builds a movie-themed HTML slide deck as an Artifact - a trailer for a team result, hackathon, demo or launch - in one of five film themes (machine, noir, western, dojo, chisel) with a live animated scene behind every slide, a camera that moves between shots, and rolling film credits. Use when the user asks for a movie, film, trailer or cinematic theme for slides, for one of these themes, or for the "hackathon deck" style.
 ---
 
 # Trailer
 
-`template.html` (next to this file) is the deck. It holds the look, the navigation, and the credits roll. Copy it, pick a theme, and fill the slides. The look stays the same for every theme; only the 7 colours, the title picture, and the wording change.
-
-## Steps
-
-1. Copy `template.html` to `<work-folder>/index.html`. Put each screenshot next to it as a JPEG of 1600 px or less (`sips -Z 1600 in.png --setProperty format jpeg --out shot.jpg`).
-2. Pick a theme from the table and set the 7 `:root` colours. The user can name a film genre or a colour mood; map it to the nearest row.
-3. Replace every `{{...}}` placeholder. Delete the slide types the deck does not need, and copy the ones it needs more than once. Keep 10 slides or fewer, and keep the credits slide last.
-4. Change the title SVG to a picture of the theme (a reticle, a searchlight, a planet, a compass), in `currentColor` so it follows the accent.
-5. Set `{{DECK LABEL}}` to the deck title in capitals. It shows at the top left of every slide.
-6. Check that no `{{` is left: `grep -c '{{' index.html` gives 0.
-7. Publish with `publish_files` (`index.html` and the images). The task is done when the Artifact URL opens and the credits roll starts at once on the last slide.
+The `deck/` folder (next to this file) is the deck. `index.html` holds the slides and is the only file to fill. `film.css` styles the five themes, `film.js` runs the slides, the camera and the credits, and `scenes.js` draws the scene of each film with WebGL.
 
 ## Themes
 
-All themes are dark and soft (pastel accent on a near-black field). The scan lines, glows, and HUD frame do not change.
+Set `data-film` on the `<html>` tag. The scene, typeface, colours, card style and the way words arrive all follow from it.
 
-| Theme | Mood | --bg | --bg2 | --ink | --dim | --accent | --steel | --line |
-|---|---|---|---|---|---|---|---|---|
-| Machine HUD (sci-fi, robots) | sage green | #11161b | #182028 | #e2e7ec | #9aa8b6 | #8cc9a6 | #7d97b0 | #26313d |
-| Night city (noir, detective) | soft amber | #13141a | #1b1d25 | #e6e4df | #a6a39b | #e3c48d | #7f8ea3 | #2a2c36 |
-| Deep space | lavender | #121220 | #1a1a2c | #e5e3f0 | #a29fbd | #b8a8ec | #7f9cc4 | #2a2940 |
-| Ocean heist | aqua | #0f171a | #152126 | #e0ecee | #93abb0 | #8fd6d2 | #8ba3c7 | #22343a |
-| Western | dusty peach | #17130f | #211b16 | #ece3d8 | #ad9f8e | #e8b48f | #9aa6a0 | #352c24 |
-| Fantasy quest | rose | #161219 | #201a24 | #ece2ea | #a998a6 | #e8a9bd | #9aa2cf | #33283a |
+| `data-film` | Scene | Cards become | Fits |
+|---|---|---|---|
+| `machine` | A camera eye with moving aperture blades, sage green on near-black | Bracketed readouts | AI, automation, infrastructure |
+| `noir` | A figure with a red umbrella in the rain, then an office wall with blind shadows | Notes pinned with red string | Incidents, bug hunts, security |
+| `western` | A railway running to the sun; the deck goes from sunset to starry night | Nailed bills | Legacy clean-ups, showdowns, small teams |
+| `dojo` | The light one: ink mountains, a red sun, a brush circle | Hanging scrolls | Discipline, craft, training, doing less |
+| `chisel` | One raw stone that is cut, roughed out and finished as the slides go on, with a glowing core | Slabs with cut corners | Cutting scope, starting fast, improving in rounds. Set `data-mood` on a slide to pick the stone: 0 raw, 1 first cut, 2 rough form, 3 finished |
 
-Evoke the genre with words and simple shapes only. Use no film title, character, logo, quote, or poster art.
+When the user names a film or a mood, take the nearest theme. When they name nothing, pick by the "Fits" column and say which one you took. Evoke a genre with words and simple shapes only: no film title, character, logo, quote or poster art.
 
-## Slide types in the template
+## Steps
 
-- **Title**: kicker, h1, tag line, a `MISSION / TIME LIMIT` readout, and the theme picture.
-- **Numbers**: 3 big tiles. Every number comes from the user or a source, and `.note` names the source.
-- **Screenshot**: one `.shot` image with caption chips.
-- **Three cards**: reasons, roles, or lessons. For a series, write the kicker as "What helped · 1 of 4".
-- **Checklist**: diamond bullets in 2 columns, with chips.
-- **Gate vs guardrail**: the comparison of a blocking review (gate) and support at the sides of the road (guardrail). The `.on` card is the recommendation. When the slide is about another team, write the lead with respect for their expertise.
-- **Credits**: cast, tagline, sequel line ("The team will be back. 😎"), a call-to-action button, and an `.after` line that fades in when the roll ends.
+1. Copy the `deck/` folder to a work folder and set `data-film` in its `index.html`. Put each screenshot next to it as a JPEG of 1600 px or less (`sips -Z 1600 in.png --setProperty format jpeg --out shot.jpg`).
+2. Replace every `{{...}}` placeholder. Delete the slide types the deck does not need, copy the ones it needs more than once, and put them in the order the story needs. Keep 10 slides or fewer, with the title first and the credits last.
+3. Check that no placeholder is left: `grep -c '{{' index.html` prints 0.
+4. Run `scripts/preview.sh index.html <out.png>` and read the sheet. Done means: nothing is clipped or overlaps, no title runs past 3 lines, the words on the title slide stay clear of the picture, and every slide makes sense at a glance. Shorten text to fix a slide; do not shrink fonts.
+5. Publish with `publish_files`: `index.html`, `film.css`, `film.js`, `scenes.js` and the images.
 
-## Credits roll
+## Slide types
 
-When the last slide shows, the `.credits` block rolls up from the bottom edge and leaves at the top. Then it shows again in place, and the `.after` line fades in. A click on the slide skips the roll. Reduced motion turns it off.
-
-- The JS sets `--from` and `--to` from the measured slide, so the first line shows at once. Keep that code when you edit the roll.
-- To change the speed, change `34s` in both `.rolling` animation rules. More content needs more time: about 1 s for each 30 px of credits height.
+- **Title**: who presents, the title in 2 to 5 words, one line of message.
+- **Title card**: one short line alone on the screen. One or two of these between slides give the deck its trailer rhythm.
+- **Numbers**: 3 big numbers, the first one shown largest, of 6 characters or fewer. Every number comes from the user or a source, and `.note` names the source.
+- **Before and after**: a split screen. The `.on` half is the new way, or the one you recommend. When the other half is another team's way, write it with respect.
+- **Cards**: 3 reasons, roles or lessons.
+- **Screenshot**: one image with a caption.
+- **List**: 4 to 6 short items.
+- **Credits**: cast, tagline, a call-to-action button, and a sequel line that fades in when the roll ends. The roll sets its own length from the content; a click skips it, and reduced motion turns it off.
 
 ## Writing
 
 - One message per slide. Short lines with a dry, proud trailer voice.
 - Use the user's names and roles as given. Add nicknames only when the user asks.
-- The user often wants to choose: when a line is a matter of taste (a tagline, a joke, an emoji), give 3 to 5 options before the edit.
+- When a line is a matter of taste (a tagline, a joke, an emoji), give 3 to 5 options before the edit.

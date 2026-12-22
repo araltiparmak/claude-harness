@@ -6,7 +6,8 @@ files or reviewed a pull request, cost and tokens per model, subagent cost, cont
 prompts, interrupts and failed tool calls, and what it used (skills, slash commands, MCP servers, hooks, subagents).
 
 A session's cost and tokens are Claude Code's own figures when ~/.claude.json still holds them, since they count
-API calls the transcript leaves out; otherwise its replies priced at the list prices in models.json.
+API calls the transcript leaves out; otherwise its replies priced at the list prices in models.json. What a model
+missing there cost is a guess, and the row keeps it by model id (guessed).
 """
 import json
 import os
@@ -28,8 +29,13 @@ BACKGROUND = "Background"  # Claude Code's own calls, on a model none of the ses
 LEDGER = DATA / "sessions.jsonl"
 PROJECTS = Path.home() / ".claude" / "projects"
 KEY_SHAPE = re.compile(r"\b[A-Za-z][A-Za-z0-9]{1,9}-\d+\b")  # the ledger keeps these; the report filters them
-REVIEW = re.compile(r"gh pr (diff|review|checkout)|<command-name>/code-review")
+REVIEW_SKILLS = ("code-review", "pr-review")  # a skill or slash command of these names reviews a pull request
+REVIEW = re.compile(r"gh pr (diff|review|checkout)|<command-name>/(?:[\w.-]+:)?(?:%s)</command-name>"
+                    % "|".join(REVIEW_SKILLS))
 COMMAND = re.compile(r"<command-name>/([\w:.-]+)</command-name>")
+# Shell commands that write a file: Claude edits through Bash too.
+WRITES = re.compile(r"\b(sed|perl) -\w*i|\btee\b|\bcat\s*>(?!&)|write_text\(|open\([^)\n]*['\"][wa]b?['\"]"
+                    r"|\bgit (commit|mv|rm|apply)\b")
 INTERRUPT = "[Request interrupted by user"
 SYNTHETIC = "<synthetic>"  # the model of the replies Claude Code writes itself: API errors, usage limits
 TOKENS = {"in": "input_tokens", "out": "output_tokens", "write": "cache_creation_input_tokens",
@@ -37,6 +43,13 @@ TOKENS = {"in": "input_tokens", "out": "output_tokens", "write": "cache_creation
 SENT = ("in", "write", "read")  # the input a reply is sent: its context
 BIG_CONTEXT = 100_000  # tokens; a session past this re-reads a large context on every reply
 IDLE = 15  # minutes; a longer gap between two messages of a session is a break, not work
+PAUSE = 60  # minutes; a gap this long lets the prompt cache expire, so the next reply re-writes the context
+
+
+def is_review_skill(name):
+    """Whether a skill or slash command reviews a pull request: one of REVIEW_SKILLS, with or without the prefix
+    of the plugin it comes from."""
+    return str(name).split(":")[-1] in REVIEW_SKILLS
 
 
 def records(path):
@@ -64,15 +77,34 @@ def name(model):
     return family[1].capitalize() if family else (model or "Unknown")
 
 
+def counts(usage, fields=TOKENS):
+    """The tokens in a usage record, by kind."""
+    return {kind: usage.get(field) or 0 for kind, field in fields.items()}
+
+
+def add_tokens(totals, model, tokens):
+    """Adds tokens by kind to a model's entry in totals."""
+    entry = totals.setdefault(model, dict.fromkeys(TOKENS, 0))
+    for kind in TOKENS:
+        entry[kind] += tokens[kind]
+
+
+def rounded(costs):
+    return {model: round(usd, 4) for model, usd in costs.items()}
+
+
 def price(usage):
-    """What one reply cost in USD at the list prices in models.json, fast mode at the model's fast prices. An
-    unlisted model is priced as default_model."""
-    model = listed(usage.get("model")) or MODELS[PRICING["default_model"]]
-    rates = model.get("fast", model["prices"]) if usage.get("speed") == "fast" else model["prices"]
+    """What one reply cost in USD at the list prices in models.json: the model's fast prices in fast mode, its long
+    prices when the prompt is over their limit. An unlisted model is priced as default_model."""
+    model, n = listed(usage.get("model")) or MODELS[PRICING["default_model"]], counts(usage)
     hour = (usage.get("cache_creation") or {}).get("ephemeral_1h_input_tokens") or 0
-    tokens = {"input": usage.get("input_tokens") or 0, "output": usage.get("output_tokens") or 0,
-              "cache_read": usage.get("cache_read_input_tokens") or 0,
-              "cache_write_5m": (usage.get("cache_creation_input_tokens") or 0) - hour, "cache_write_1h": hour}
+    tokens = {"input": n["in"], "output": n["out"], "cache_read": n["read"],
+              "cache_write_5m": n["write"] - hour, "cache_write_1h": hour}
+    rates, long = model["prices"], model.get("long")
+    if usage.get("speed") == "fast":
+        rates = model.get("fast", rates)
+    elif long and sum(n[kind] for kind in SENT) > long["over"]:
+        rates = long
     return sum(n * rates[kind] for kind, n in tokens.items()) / 1e6
 
 
@@ -83,9 +115,7 @@ def measured():
         folders = json.loads(CLAUDE_STATE.read_text()).get("projects", {})
     except (OSError, ValueError):
         return {}
-    return {folder["lastSessionId"]: {model: {"cost": use.get("costUSD") or 0,
-                                              "tokens": {kind: use.get(field) or 0
-                                                         for kind, field in STATE_TOKENS.items()}}
+    return {folder["lastSessionId"]: {model: {"cost": use.get("costUSD") or 0, "tokens": counts(use, STATE_TOKENS)}
                                       for model, use in folder["lastModelUsage"].items()}
             for folder in folders.values() if folder.get("lastSessionId") and folder.get("lastModelUsage")}
 
@@ -105,13 +135,11 @@ def settle(row, figures):
     for model, f in figures.items():
         shown = name(model) if name(model) in replied else BACKGROUND
         models[shown] += f["cost"]
-        t = tokens.setdefault(shown, dict.fromkeys(TOKENS, 0))
-        for kind in TOKENS:
-            t[kind] += f["tokens"][kind]
+        add_tokens(tokens, shown, f["tokens"])
     if row["cost"]:
         row["subagent_cost"] = round(row["subagent_cost"] * total(figures) / row["cost"], 4)
-    row.update(models={m: round(usd, 4) for m, usd in models.items()}, cost=round(total(figures), 4),
-               tokens_by_model=tokens, measured=figures)
+    row.update(models=rounded(models), cost=round(total(figures), 4), tokens_by_model=tokens, measured=figures,
+               guessed={})
     return row
 
 
@@ -126,11 +154,25 @@ def local_day(stamp):
     return moment(stamp).astimezone().date().isoformat()
 
 
+def gaps(stamps):
+    """The minutes between the messages of a session."""
+    times = sorted(moment(s) for s in stamps)
+    return [(b - a).total_seconds() / 60 for a, b in zip(times, times[1:])]
+
+
 def active_minutes(stamps):
     """Minutes of work in a session: the gaps between its messages, leaving out each gap longer than IDLE."""
-    times = sorted(moment(s) for s in stamps)
-    gaps = [(b - a).total_seconds() / 60 for a, b in zip(times, times[1:])]
-    return round(sum(g for g in gaps if g <= IDLE), 1)
+    return round(sum(g for g in gaps(stamps) if g <= IDLE), 1)
+
+
+def text_lines(text):
+    """The number of lines in a piece of text an edit wrote or removed; 0 for none."""
+    return len(text.splitlines()) if isinstance(text, str) else 0
+
+
+def typed(text):
+    """Whether you typed a text of a user message; Claude Code's own ones start with a tag or are an INTERRUPT."""
+    return bool(text.strip()) and not text.lstrip().startswith(("<", INTERRUPT))
 
 
 class Session:
@@ -139,9 +181,10 @@ class Session:
     def __init__(self, path):
         self.row = {"id": path.stem, "title": "", "prompt": "", "cwd": "", "start": "",
                     "review": False, "edits": False, "used": {}}
-        self.usage, self.contexts, self.text, self.branches, self.commands = {}, {}, [], [], []
-        self.compactions, self.times = 0, []
-        self.prompts = self.interrupts = self.errors = 0
+        self.usage, self.contexts, self.models = {}, {}, {}  # by reply; the last two without the subagents' replies
+        self.text, self.commands, self.branches, self.times = [], [], [], []
+        self.lines = [0, 0]  # added, deleted
+        self.prompts = self.interrupts = self.errors = self.compactions = 0
         for d in records(path):
             self.read(d)
 
@@ -189,7 +232,8 @@ class Session:
         if msg.get("usage") and msg.get("model") != SYNTHETIC:
             self.usage[msg.get("id")] = {**msg["usage"], "model": msg.get("model"), "side": side}
             if not side:
-                self.contexts[msg.get("id")] = sum(msg["usage"].get(TOKENS[k]) or 0 for k in SENT)
+                self.models.setdefault(msg.get("id"), name(msg.get("model")))
+                self.contexts[msg.get("id")] = sum(counts(msg["usage"])[kind] for kind in SENT)
         for b in blocks:
             if b.get("type") == "tool_use":
                 self.tool(b.get("name"), b.get("input") or {})
@@ -203,52 +247,63 @@ class Session:
         self.errors += sum(b.get("type") == "tool_result" and bool(b.get("is_error")) for b in blocks)
         if any(INTERRUPT in t for t in said):
             self.interrupts += 1
-        elif not side and any(t.strip() and not t.lstrip().startswith("<") for t in said):
+        elif not side and any(typed(t) for t in said):
             self.prompts += 1
 
     def tool(self, name, args):
+        """A tool call: what it used, and whether it edited files or reviewed a pull request."""
         row = self.row
         if name == "Skill":
             self.count("skill", args.get("skill") or "?")
+            row["review"] |= is_review_skill(args.get("skill"))
         elif name in ("Agent", "Task"):
             self.count("agent", args.get("subagent_type") or "general-purpose")
         elif name.startswith("mcp__"):
             self.count("mcp", name.split("__")[1])
         elif name == "Bash":
-            self.commands.append(args.get("command", ""))
-        row["edits"] |= name in ("Edit", "Write", "NotebookEdit")
-        row["review"] |= (name == "Skill" and args.get("skill") == "code-review"
-                          or name == "Bash" and bool(REVIEW.search(args.get("command", ""))))
+            command = args.get("command", "")
+            self.commands.append(command)
+            row["edits"] |= bool(WRITES.search(command))
+            row["review"] |= bool(REVIEW.search(command))
+        elif name in ("Edit", "Write", "NotebookEdit"):
+            row["edits"] = True
+            self.lines[0] += text_lines(args.get("new_string")) + text_lines(args.get("content"))
+            self.lines[1] += text_lines(args.get("old_string"))
+
+    def costs(self):
+        """What the replies cost at list prices, and their tokens, by model name; guessed is by model id."""
+        models, guessed, tokens = defaultdict(float), defaultdict(float), {}
+        for usage in self.usage.values():
+            model = usage["model"]
+            models[name(model)] += price(usage)
+            if not listed(model):
+                guessed[model or name(model)] += price(usage)
+            add_tokens(tokens, name(model), counts(usage))
+        return {"models": rounded(models), "guessed": rounded(guessed), "cost": round(sum(models.values()), 4),
+                "tokens_by_model": tokens,
+                "subagent_cost": round(sum(price(u) for u in self.usage.values() if u["side"]), 4)}
+
+    def context(self):
+        """The sizes of the contexts that the replies were sent, in tokens."""
+        sizes = list(self.contexts.values())
+        return {"peak": max(sizes, default=0), "avg": sum(sizes) // max(len(sizes), 1), "compactions": self.compactions,
+                "replies": len(sizes), "over200": sum(s > 200_000 for s in sizes)}
 
     def result(self):
         """The ledger row, or None when no model ran."""
         if not self.usage:
             return None
-        row, said = self.row, "\n".join(self.text)
-        commands = "\n".join(self.commands)
-        row["prompt"] = next((t.strip()[:200] for t in self.text
-                              if t.strip() and not t.lstrip().startswith(("<", INTERRUPT))), "")
-        row["branches"] = self.branches
-        row["keys"] = list(dict.fromkeys(k.upper() for k in KEY_SHAPE.findall(
-            " ".join(self.branches) + "\n" + said + "\n" + commands)))
-        row["review"] |= bool(REVIEW.search(said))
-        models, tokens = defaultdict(float), {}
-        for u in self.usage.values():
-            m = name(u.get("model"))
-            models[m] += price(u)
-            t = tokens.setdefault(m, dict.fromkeys(TOKENS, 0))
-            for kind, field in TOKENS.items():
-                t[kind] += u.get(field) or 0
-        row["models"] = {m: round(usd, 4) for m, usd in models.items()}
-        row["cost"] = round(sum(models.values()), 4)
-        row["tokens_by_model"] = tokens
-        row["subagent_cost"] = round(sum(price(u) for u in self.usage.values() if u["side"]), 4)
-        sizes = list(self.contexts.values()) or [0]
-        row["context"] = {"peak": max(sizes), "avg": sum(sizes) // len(sizes), "compactions": self.compactions}
-        row["active"] = active_minutes(self.times)
-        row["end"] = max(self.times, default=row["start"])
-        row.update(prompts=self.prompts, interrupts=self.interrupts, errors=self.errors)
-        return row
+        said, models = "\n".join(self.text), list(self.models.values())
+        named = "\n".join([*self.branches, said, *self.commands])
+        self.row.update(
+            prompt=next((t.strip()[:200] for t in self.text if typed(t)), ""), branches=self.branches,
+            keys=list(dict.fromkeys(k.upper() for k in KEY_SHAPE.findall(named))),
+            review=self.row["review"] or bool(REVIEW.search(said)), **self.costs(), context=self.context(),
+            lines=self.lines, switches=sum(a != b for a, b in zip(models, models[1:])),
+            pauses=sum(g > PAUSE for g in gaps(self.times)), active=active_minutes(self.times),
+            end=max(self.times, default=self.row["start"]), prompts=self.prompts, interrupts=self.interrupts,
+            errors=self.errors)
+        return self.row
 
 
 def record(path):

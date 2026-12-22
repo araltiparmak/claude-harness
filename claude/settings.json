@@ -1,22 +1,23 @@
 {
-  "attribution": {
-    "commit": "",
-    "pr": ""
-  },
   "autoCompactWindow": 250000,
   "cleanupPeriodDays": 90,
   "permissions": {
     "deny": [
       "Bash(terraform apply:*)",
       "Bash(terraform destroy:*)",
+      "Bash(terraform * apply*)",
+      "Bash(terraform * destroy*)",
       "Bash(terragrunt apply:*)",
       "Bash(terragrunt destroy:*)",
+      "Bash(terragrunt * apply*)",
+      "Bash(terragrunt * destroy*)",
       "Bash(terragrunt run-all apply:*)",
       "Bash(terragrunt run-all destroy:*)",
       "Bash(terragrunt run --all apply:*)",
       "Bash(terragrunt run --all destroy:*)",
-      "Read(./.env)",
-      "Read(./.env.*)",
+      "Read(//**/.env)",
+      "Read(//**/.env.[0-9a-df-z]*)",
+      "Read(//**/.env.e[0-9a-wyz]*)",
       "Read(./node_modules/**)",
       "Read(./dist/**)",
       "Read(./.next/**)",
@@ -33,7 +34,7 @@
   },
   "model": "opus",
   "fallbackModel": [
-    "claude-sonnet-5-5"
+    "sonnet"
   ],
   "hooks": {
     "Notification": [
@@ -149,21 +150,8 @@
   },
   "enabledPlugins": {
     "frontend-design@claude-plugins-official": true,
-    "cowork-plugin-management@synced": false,
-    "design@synced": false,
-    "engineering@synced": false,
-    "productivity@synced": false
+    "cowork-plugin-management@synced": false
   },
-  "effortLevel": "medium",
-  "modelSettings": {
-    "claude-opus-5-5": {
-      "effortLevel": "medium"
-    },
-    "claude-sonnet-5-5": {
-      "effortLevel": "medium"
-    }
-  },
-  "autoCompactEnabled": true,
   "switchModelsOnFlag": false,
   "autoMode": {
     "soft_deny": [
