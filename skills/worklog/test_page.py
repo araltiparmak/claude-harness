@@ -1,5 +1,4 @@
 """Tests for page.py."""
-import time
 import unittest
 
 import page

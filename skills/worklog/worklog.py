@@ -86,15 +86,22 @@ def period_of(args):
 
 def collect(since, until, reuse=False):
     """Everything the page shows: tickets.collect, then the measures, tips and usage of the same sessions."""
-    data = tickets.collect(since, until, reuse)
-    measured = habits.measures(data["rows"])
-    loads = context.rows(*usage.uses_of(usage.recent(data["recorded"])))
-    data.update(measures=measured, tips=habits.tips(measured), usage=usage.usage_of(data["rows"], loads))
+    return measured(tickets.collect(since, until, reuse))
+
+
+def measured(data):
+    """Adds what the page shows about the sessions to the data of tickets.collect."""
+    m = habits.measures(data["rows"])
+    data.update(measures=m, tips=habits.tips(m), usage=usage.usage_of(data["rows"]))
     return data
 
 
 def report(args):
-    data = collect(*period_of(args), reuse=True)
+    write_page(collect(*period_of(args), reuse=True))
+
+
+def write_page(data):
+    """Writes the page, opens it and prints the headline."""
     view = page.Page(data)
     shown = sum(g["cost"] for g in view.groups.values())
     if abs(shown - data["total"]) > 0.01:  # a session left off the page is a bug
@@ -129,7 +136,7 @@ def prepare(args):
              "assigned": {key: summary for key, summary in assigned.items() if key not in shown}}
     to_map = sessions and (found["tickets"] or found["assigned"] or busy)
     if not offered and not to_map:
-        report(args)
+        write_page(measured(data))
         return
     if offered:
         store.save(store.NOTED, offered, say=False)

@@ -44,7 +44,7 @@ def measures(rows):
     rated = [r for r in rows if "prompts" in r]  # rows recorded before these were kept have none
     prompts = sum(r["prompts"] for r in rated)
     return {
-        "cost": sum(cost(r) for r in rows), "sessions": len(rows), "tokens": tokens,
+        "sessions": len(rows), "tokens": tokens,
         "cache_hit": over(sum(t["read"] for t in tokens.values()), sum(t[k] for t in tokens.values() for k in SENT)),
         "big": share(rows, "context", lambda r: cost(r) if r["context"]["peak"] > BIG_CONTEXT else 0),
         "subagents": share(rows, "subagent_cost", lambda r: r["subagent_cost"]),
@@ -58,16 +58,12 @@ def measures(rows):
         "switched": sum(r.get("switches", 0) > 0 for r in rows),
         "paused": sum(r.get("pauses", 0) > 0 for r in rows),
         "lines": [sum(r["lines"][i] for r in rows if "lines" in r) for i in (0, 1)],
-        "out_per_prompt": over(sum(t["out"] for t in token_totals(rated).values()), prompts),
         "top": sorted(rows, key=lambda r: -cost(r))[:TOP]}
 
 
 # A tip shows when its measure crosses its line: (measure, test, line, what was found, what to try), the costliest
 # habit first. The lines are rules of thumb, not targets.
 TIPS = [
-    ("big", gt, 0.5, f"{{:.0%}} of the cost came from sessions whose context grew past {BIG_CONTEXT // 1000}k tokens.",
-     "Every reply re-reads the whole context, so a long session gets dearer with each turn. Start a fresh session "
-     "for each task (/clear), and point Claude at files and line ranges instead of whole folders."),
     ("late", gt, 0.1, "{:.0%} of the replies went out with more than 200k tokens of context.",
      "Every reply re-reads all of it, and a very full context gives worse answers. Compact or hand over at about "
      "150k, and do not carry a big session into a new task."),

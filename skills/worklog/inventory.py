@@ -9,7 +9,7 @@ Kinds: a skill is "own" or "external" (by the roots items() is given), "local" o
 is "plugin", "plugin, project" or "plugin, account"; an MCP server is "mcp, user", "mcp, local", "mcp, claude.ai"
 or "mcp, other". A project plugin and a local server name their folder in Item.project.
 
-context.py reads it for the table of worklog.py context, whose unused items the page's Misc box lists too.
+context.py reads it for the table of worklog.py context.
 """
 import functools
 import json

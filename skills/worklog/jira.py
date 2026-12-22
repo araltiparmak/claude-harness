@@ -1,14 +1,6 @@
-#!/usr/bin/env python3
 """Jira issues, from the Jira Cloud REST API at api_url(), as jira_email with the API token in $JIRA_API_TOKEN.
 A classic token works at jira_url itself. A scoped token works only at https://api.atlassian.com/ex/jira/<cloudId>
 (scoped_url), which setup saves as jira_api_url; $JIRA_BASE_URL, as the jira-connect plugin uses it, also counts.
-
-  python3 jira.py issue KEY...           prints {key: {summary, type, subtask, parent}} as JSON, or {key:
-                                         {refused: true}} for an issue without the SAFE_LABEL label
-  python3 jira.py updated SINCE UNTIL    prints {key: {summary, type}} of the issues assigned to you and updated
-                                         in the period
-  python3 jira.py in-progress DAY        prints {key: {summary, type}} of the issues assigned to you that were in
-                                         the in-progress status (jira_in_progress) on that day
 
 Only issues with the SAFE_LABEL label are read, as with the jira-connect plugin: an issue can have several labels,
 and SAFE_LABEL must be one of them. A search asks Jira for such issues only, and drops any other that Jira returns.
@@ -21,7 +13,6 @@ anonymous one: 404 for every issue and no search results, so logged_in tells whe
 import base64
 import json
 import os
-import sys
 import urllib.parse
 import urllib.request
 from collections import Counter
@@ -114,14 +105,3 @@ def prefixes(days=90):
     """The project prefixes of the issues assigned to you and updated in the last days, most issues first."""
     counts = Counter(i["key"].split("-")[0] for i in search(f"updated >= -{days}d"))
     return [prefix for prefix, _ in counts.most_common()]
-
-
-if __name__ == "__main__":
-    if len(sys.argv) > 2 and sys.argv[1] == "issue":
-        print(json.dumps({key: issue(key) for key in sys.argv[2:]}, indent=1))
-    elif len(sys.argv) == 4 and sys.argv[1] == "updated":
-        print(json.dumps(updated(sys.argv[2], sys.argv[3]), indent=1))
-    elif len(sys.argv) == 3 and sys.argv[1] == "in-progress":
-        print(json.dumps(in_progress(sys.argv[2]), indent=1))
-    else:
-        sys.exit(__doc__)

@@ -9,7 +9,6 @@ from datetime import date, timedelta
 from pathlib import Path
 from string import Template
 
-from context import UNUSED_DAYS
 from ledger import BIG_CONTEXT, IDLE, MODELS, SENT, cost, repo_of
 from settings import settings
 
@@ -405,10 +404,10 @@ class Page:
         return self.section("Suggestions", "What to change first, from the measures below.", advice)
 
     def measures(self):
-        """The measures as [name, value] rows: the main ones, and the less important ones."""
-        m, merged, tickets = self.data["measures"], self.merged, self.data["tickets"]
+        """The measures as [name, value] rows."""
+        m, merged = self.data["measures"], self.merged
         prompts = m["prompts"]
-        main = [["Sessions", m["sessions"]],
+        return [["Sessions", m["sessions"]],
                 ["Cache hit rate (cache reads / all input)", pct(m["cache_hit"])],
                 [f"Share of cost in sessions past {BIG_CONTEXT // 1000}k context", pct(m["big"])],
                 ["Share of cost in sessions that changed nothing", pct(m["idle"])],
@@ -419,13 +418,9 @@ class Page:
                 ["Replies with more than 200k context", pct(m["late"])],
                 ["Sessions with a break over an hour", m["paused"]],
                 ["Sessions that changed model", m["switched"]],
+                ["Share of cost in subagents", pct(m["subagents"])],
+                ["Sessions you interrupted", pct(m["interrupted"])],
                 ["Lines added / deleted by edits", f"{m['lines'][0]:,} / {m['lines'][1]:,}"]]
-        minor = [["Cost per merged pull request", money(m["cost"] / merged) if merged else "-"],
-                 ["Cost per ticket", money(sum(t.cost for t in tickets) / len(tickets)) if tickets else "-"],
-                 ["Share of cost in subagents", pct(m["subagents"])],
-                 ["Sessions you interrupted", pct(m["interrupted"])],
-                 ["Output tokens per prompt", f"{m['out_per_prompt']:,.0f}" if m["out_per_prompt"] else "-"]]
-        return main, minor
 
     def top_sessions(self):
         """The most expensive sessions, the ones after the first FOLD folded."""
@@ -444,10 +439,8 @@ class Page:
         """The measures, then the most expensive sessions: where to look."""
         intro = ("From your sessions alone, for your own learning. Rows recorded before a measure was kept do not "
                  "count for it.")
-        head, (main, minor) = ["Measure", "This period"], self.measures()
-        fold = tag("details", [tag("summary", "Less important measures"), self.grid(head, minor)])
-        return self.section("Using Claude well", intro, tag("h3", "Measures"), self.grid(head, main), fold,
-                            *self.top_sessions())
+        return self.section("Using Claude well", intro, tag("h3", "Measures"),
+                            self.grid(["Measure", "This period"], self.measures()), *self.top_sessions())
 
     def tokens_and_context(self):
         """Context sizes with the peak of each session, tokens per model, and cost per day."""
@@ -471,29 +464,16 @@ class Page:
             tag("h3", "Cost per day by model"), daily_chart(usage["daily"], d["since"], d["until"]))
 
     def misc(self):
-        """The skills, MCP servers and subagents the sessions used, most used first; then what loaded into the
-        sessions but was not used in the last UNUSED_DAYS days, with what it cost, the total at the right of the
-        title."""
+        """The skills, MCP servers and subagents the sessions used, most used first."""
         usage, parts = self.data["usage"], []
         for kind, head in {"skill": "Skill", "mcp": "MCP server", "agent": "Subagent"}.items():
             if usage.get(kind):
                 rows = most_used(usage[kind])
                 parts.append(self.grid([head, "Uses", "Sessions"], [[name, bar_cell(n, n, rows[0][1][0]), sessions]
                                                                      for name, (n, sessions) in rows]))
-        unused = usage["unused"]
-        total = sum(u["usd"] or 0 for u in unused)
-        if unused:
-            parts += [tag("h3", "Loaded but not used"),
-                      tag("p", f"Not used in the last {UNUSED_DAYS} days: {plural(len(unused), 'item')}, about "
-                               f"{money(total)} in this period. Each reply re-reads them, so this is their share of "
-                               "what the sessions paid for cached context. /worklog context says how to turn each off.",
-                          class_="intro unused"),
-                      self.grid(["Item", "Kind", "Tokens per session", "Cost"],
-                                [[u["name"], u["kind"], "?" if u["tokens"] is None else amount(u["tokens"]),
-                                  "?" if u["usd"] is None else money(u["usd"])] for u in unused])]
-        intro = "Skills, MCP servers and subagents the sessions used, most used first, and what loaded unused."
+        intro = "Skills, MCP servers and subagents the sessions used, most used first."
         fold = tag("details", [tag("summary", "Show misc"), *parts])
-        return self.section("Misc", intro, fold, usd=total) if parts else ""
+        return self.section("Misc", intro, fold) if parts else ""
 
     def write(self, file):
         d = self.data

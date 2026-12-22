@@ -4,7 +4,7 @@ in tokens and how often the sessions used it, unused ones first and the most exp
 Tokens and kinds come from inventory.py, uses from the ledger's sessions (usage.uses_of). An item added in the
 last NEW_DAYS days is marked new: too young to judge, so it does not count as unused. A project plugin or a local MCP
 server loads only in its project's sessions, so the total names it per project. Under the table is what turns each
-unused item off, by where it goes. The report's Misc box lists the same unused items.
+unused item off, by where it goes.
 """
 import time
 from collections import Counter

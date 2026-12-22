@@ -59,3 +59,15 @@ git checkout 61013e7 -- skills/eliminate
 
 - Add its row to the README skill table.
 - `eliminate.py` reads `Item.project` from worklog's `inventory.py`, as `context.py` does.
+
+## worklog: price of unused items, minor measures, flow diagram
+
+The report's Misc box priced every skill, plugin and MCP server that loaded unused, and a fold listed less important measures (cost per merged pull request, cost per ticket, output tokens per prompt). Removed because `/worklog context` lists the same unused items, and the fold changed no decision. The tip on sessions past 100k context went too, because it fired every month. `flow.mmd` and `flow.png` were linked from nowhere.
+
+```bash
+git show 4de2a45:skills/worklog/usage.py   # unused_of and loaded_cost
+git show 4de2a45:skills/worklog/page.py    # Page.misc and Page.measures
+git checkout 4de2a45 -- skills/worklog/flow.mmd skills/worklog/flow.png
+```
+
+- Copy the parts you want back by hand; `usage_of` took the rows of `context.rows` as a second argument.

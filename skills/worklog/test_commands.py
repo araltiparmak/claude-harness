@@ -10,7 +10,6 @@ import configure
 import jira
 import page
 import store
-import tickets
 import worklog as w
 from testkit import Base, quiet, session
 

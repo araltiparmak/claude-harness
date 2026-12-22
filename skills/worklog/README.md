@@ -16,10 +16,7 @@ estimate from message times, so both vary with how a person works, not only with
 - **The work**: sessions sorted into Jira tickets (with their child tickets), pull requests without a ticket, other
   work and code reviews, each with active time and cost; a one-line outcome per ticket.
 - **Tokens and context**: context sizes, the peak of each session, tokens per model and cost per day.
-- **Misc**: the skills, MCP servers and subagents the sessions used, and the skills, plugins and MCP servers that
-  load into sessions but were not used in the last 90 days, each with its tokens per session and its estimated
-  cost in the period: its share of each session's average context, times what the session paid to read and write
-  cached context.
+- **Misc**: the skills, MCP servers and subagents the sessions used.
 
 `/worklog share` writes the same page, and Claude then publishes all of it as a private Artifact link for other
 readers (a manager, a review document). The script only writes the page; it never publishes it.
@@ -27,7 +24,7 @@ readers (a manager, a review document). The script only writes the page; it neve
 `/worklog context [days]` prints a table of every skill, plugin and MCP server that loads into a session: the
 tokens it adds, how often the sessions of the last 90 days (or `days`) used it, and the setting or command that turns
 each unused one off. An item added in the last 14 days is marked `new` and does not count as unused, a renamed skill
-counts the uses of its old name, and a plugin's row includes its MCP servers. The Misc list follows the same rules.
+counts the uses of its old name, and a plugin's row includes its MCP servers.
 
 ## Setup
 
@@ -135,7 +132,7 @@ A child ticket counts for its parent: a sub-task for its parent, a story for its
 | Measure | How it is counted | Tip when |
 |---|---|---|
 | Cache hit rate | Cache reads over all input tokens | under 85% |
-| Cost past 100k context | Cost of sessions whose largest reply context passed 100k tokens | over 50% |
+| Cost past 100k context | Cost of sessions whose largest reply context passed 100k tokens | - |
 | Cost in subagents | Cost of the replies made by subagents | over 30% |
 | Cost in sessions that changed nothing | Sessions with no file edit (an edit tool, or a shell command such as `sed -i` or `git commit`) and no review | over 25% |
 | Sessions you interrupted | Sessions with at least one "Request interrupted by user" | over 20% |
@@ -144,8 +141,7 @@ A child ticket counts for its parent: a sub-task for its parent, a story for its
 | Sessions that changed model | Sessions whose main replies switched model, which re-writes the cache | 3 or more |
 | Sessions compacted | Sessions where the context was compacted | 3 or more |
 
-Two more measures show on the page without a tip: lines added and deleted by `Edit` and `Write` calls (code
-written through Bash is not counted), and output tokens per prompt.
+Lines added and deleted count `Edit` and `Write` calls only, not code written through Bash.
 
 Tips need at least 5 sessions. The lines and the advice are in `TIPS` in `habits.py`.
 
@@ -184,9 +180,9 @@ Claude (see [Use](#use)), unless you run `/worklog share` and publish the link.
 ## Files
 
 `worklog.py` (the commands), `tickets.py` (sorts sessions and pull requests into tickets, and caches Jira
-issues), `habits.py` (measures and tips), `usage.py` (what the sessions used, and what loaded unused),
+issues), `habits.py` (measures and tips), `usage.py` (what the sessions used),
 `store.py` (the data files), `configure.py` (the `setup` and `check` commands), `ledger.py` (reads and prices
-sessions), `page.py` and `report.html` (the page), `github.py` and `jira.py` (fetching; each runs on its own),
+sessions), `page.py` and `report.html` (the page), `github.py` and `jira.py` (fetching),
 `inventory.py` (the skills, plugins and MCP servers that load into a session, and their tokens), `context.py` (the
 `context` table, and what counts as unused), `settings.py` and `settings.json` (settings), `models.json` (models and
 prices). The tests are `test_<module>.py`, with shared helpers in `testkit.py`; run them all with

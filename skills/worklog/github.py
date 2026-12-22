@@ -1,12 +1,5 @@
-#!/usr/bin/env python3
 """Your pull requests from GitHub, through the gh CLI: the ones you opened, the ones you reviewed for others, and
-the ones that hold your commits.
-
-  python3 github.py SINCE UNTIL     prints {"opened": [...], "earlier": [...], "reviewed": [...]} as JSON (days as
-                                    YYYY-MM-DD); earlier: yours, opened before SINCE and updated since
-  python3 github.py commits DIR FROM TO
-                                    prints the texts of the pull requests that hold your commits made in the repo
-                                    at DIR between two times (ISO); cached in commits.json
+the ones that hold your commits (cached in commits.json).
 
 Each pull request: date, repo, title, url, status (open, draft, merged, closed), author, branch, and text (its
 title, branch, description and commit messages, where the report looks for ticket keys).
@@ -177,15 +170,6 @@ def commit_pulls(repo_dir, start, end):
             cache.update(pulls_holding(ask, *origin))
         except Exception:  # gh missing, not logged in, network, repo gone
             return []
-        CACHE.parent.mkdir(parents=True, exist_ok=True)  # github.py commits may run before the first report
+        CACHE.parent.mkdir(parents=True, exist_ok=True)
         CACHE.write_text(json.dumps(cache, indent=1))
     return list(dict.fromkeys(text for sha in shas for text in cache.get(sha, [])))
-
-
-if __name__ == "__main__":
-    if len(sys.argv) == 5 and sys.argv[1] == "commits":
-        print(json.dumps(commit_pulls(*sys.argv[2:]), indent=1))
-    elif len(sys.argv) == 3:
-        print(json.dumps(pull_requests(sys.argv[1], sys.argv[2]), indent=1))
-    else:
-        sys.exit(__doc__)

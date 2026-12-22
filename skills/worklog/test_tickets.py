@@ -2,7 +2,6 @@
 import contextlib
 import io
 import json
-import subprocess
 import unittest
 import urllib.error
 from datetime import date
@@ -41,15 +40,6 @@ class Sorting(Base):
         row = {**session(1, repo="tools"), "cwd": str(self.tmp), "end": "2026-11-01T10:00:00Z"}
         data = self.collect([row], commits=["Fix label\nfix-label\nCloses ABC-3"])
         self.assertEqual([t.key for t in data["tickets"]], ["ABC-3"])
-
-    def git_repo(self, *steps):
-        """A git repo in the test folder, after the git commands given (each a list of arguments)."""
-        repo = self.tmp / "repo"
-        repo.mkdir()
-        for step in [["init", "-q", "-b", "main"], ["commit", "-q", "--allow-empty", "-m", "start"], *steps]:
-            subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *step], cwd=repo, check=True,
-                           capture_output=True)
-        return repo
 
     def test_an_ignored_key_is_no_ticket(self):
         self.patch(tickets, IGNORE={"ABC-1"})

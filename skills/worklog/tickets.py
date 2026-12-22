@@ -261,8 +261,7 @@ def collect(since, until, reuse=False):
     """The period's sessions sorted into tickets, as plain data. Every session lands in exactly one place: a
     ticket, code reviews, tooling (a session in tooling_repos with no ticket), or other work. reuse: see
     pull_requests."""
-    recorded = ledger.refresh()
-    rows, excluded = in_period(recorded, since, until)
+    rows, excluded = in_period(ledger.refresh(), since, until)
     if not rows:
         sys.exit(f"no sessions from {since} to {until}")
     prs = {kind: [pr for pr in found if pr["repo"] not in EXCLUDE_REPOS]
@@ -299,7 +298,7 @@ def collect(since, until, reuse=False):
     issues.save()
     return {"since": since, "until": until, "rows": rows, "other": other, "tooling": tooling, "unmapped": unmapped,
             "prs": prs, "reviews": reviews, "sessions": len(rows), "total": sum(cost(r) for r in rows),
-            "excluded": excluded, "recorded": recorded,  # recorded: every session in the ledger
+            "excluded": excluded,
             "guessed": sum((Counter(r.get("guessed")) for r in rows), Counter()),
             "minutes": sum(r.get("active", 0) for r in rows), "timed": sum("active" in r for r in rows),
             "notes": store.saved(store.NOTES), "jira": issues, "tickets": list(tickets.values())}
