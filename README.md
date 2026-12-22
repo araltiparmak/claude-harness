@@ -11,7 +11,7 @@ flowchart LR
   H["claude-harness<br/>(this repo, public)"]
   P["optional second<br/>skills repo"]
   S["repos listed in<br/>external-skills.yaml"]
-  U(["scripts/update.sh"])
+  U(["scripts/update/update.sh"])
   C["~/.claude<br/>skills/ · settings.json · CLAUDE.md"]
   H --> U
   P --> U
@@ -35,7 +35,7 @@ flowchart LR
 - **Skills:** symlinks every skill into `~/.claude/skills/`, so a pull is all an update needs.
 - **Settings:** builds `~/.claude/settings.json` from [`claude/settings.json`](claude/settings.json) plus an optional overlay from the second repo, so private values stay out of this one. If Claude Code or you changed the live file since the last run, the script prints the difference and leaves the file alone, so no setting is lost silently. The model and effort level are the exception: `/model` and `/effort` write them during normal use, so the next run puts the repo's values back.
 - **Global instructions:** links `~/.claude/CLAUDE.md` to [`claude/CLAUDE.md`](claude/CLAUDE.md).
-- **Skills from other repos:** [`external-skills.yaml`](external-skills.yaml) lists repo URLs and the skills to take from each. The script clones each repo into `~/.cache/claude-harness/repos`, pulls it on later runs, and links the listed skills. Delete a line and the next run unlinks that skill. `scripts/check.sh` checks the file's format.
+- **Skills from other repos:** [`external-skills.yaml`](external-skills.yaml) lists repo URLs and the skills to take from each. The script clones each repo into `~/.cache/claude-harness/repos`, pulls it on later runs, and links the listed skills. Delete a line and the next run unlinks that skill. `scripts/check/check.sh` checks the file's format.
 
 [`TOKEN-EFFICIENCY.md`](TOKEN-EFFICIENCY.md) records how plugins, MCP servers, skills and habits are kept cheap in tokens.
 
@@ -52,7 +52,9 @@ Skills sit in group folders; `update.sh` links each one into `~/.claude/skills/`
 | Skill | What it does |
 |---|---|
 | [diagram](skills/work/diagram/SKILL.md) | Draws technical diagrams (architecture with AWS icons, message chains, sequence, ER, state, flow) as SVG and PNG with Mermaid and D2, plain or hand-drawn (whiteboard style), for PRs and docs |
-| [epic-page](skills/work/epic-page/SKILL.md) | The house style for epic and ticket Artifact pages: hero with epic tag and driver, business value, big picture, tasks with acceptance criteria, dependencies, decisions, open questions with answer boxes, PRs and references |
+| [dev-log](skills/work/dev-log/SKILL.md) | Logs an important input (a decision, a requirement, an answer, a constraint, a link) to one file, `~/dev/docs/dev-log/general.md`, and reads it back |
+| [epic-coordinator](skills/work/epic-coordinator/SKILL.md) | Runs an epic that spans several repos, typed by name only, on Sonnet. `new` writes `epic.json` for an epic that `epic-page` created. A run checks every epic PR, passes blockers to the repo sessions, and writes the task status and the used price (from `worklog`) to the page. `start` and `stop` load a launchd job that checks every 30 minutes in working hours and calls the model only on a change. `cost` shows the cost table. |
+| [epic-page](skills/work/epic-page/SKILL.md) | The house style for epic and ticket Artifact pages: hero with epic key, driver and estimate, business value, big picture with a plain PM summary, scope with Later, tasks with acceptance criteria and a status any editor sets, dependencies, decisions, open questions with answer boxes, PRs and environments. Creates a new epic (folder, notes, page). A small edit, such as a status or an answer, skips the build rules in `build.md`; `check-page.py` checks the links, statuses and tasks before a publish. Team facts live in the epic notes (`epic.md`) outside the repo |
 
 ### Show
 
@@ -74,7 +76,7 @@ Skills sit in group folders; `update.sh` links each one into `~/.claude/skills/`
 
 | Skill | What it does |
 |---|---|
-| [worklog](skills/worklog/SKILL.md) | Measures how you use Claude Code (tips, tokens, context, session quality, the most expensive sessions) and what the work was (Jira tickets with outcomes, time and cost, pull requests, reviews), from a `SessionEnd` ledger; `share` writes a page without costs (user-invoked: `/worklog`) |
+| [worklog](skills/worklog/SKILL.md) | Measures how you use Claude Code (tips, tokens, context, session quality, the most expensive sessions) and what the work was (Jira tickets with outcomes, time and cost, pull requests, reviews), from a `SessionEnd` ledger; `share` writes a page for other readers without the tips (user-invoked: `/worklog`) |
 
 ### Context report
 
@@ -102,7 +104,7 @@ npx skills@latest add araltiparmak/claude-harness
 
 ```bash
 git clone https://github.com/araltiparmak/claude-harness.git
-claude-harness/scripts/update.sh
+claude-harness/scripts/update/update.sh
 npm i -g ccstatusline   # the status line command in claude/settings.json
 ```
 
@@ -112,7 +114,9 @@ A second skills repo is optional: point `PRIVATE_DIR` at a checkout (default `~/
 
 To leave skills off a machine, set `SKIP_SKILLS` to group or skill names separated by spaces, for example `export SKIP_SKILLS="dev mindmap"` in `~/.zshrc`. `update.sh` then links none of them, removes their old links, and prints a `skipped` line for each.
 
-`scripts/check.sh` checks the repo's consistency and runs in CI on every push, where the slides examples are also built.
+[`scripts/ci-jobs/ci-jobs.py`](scripts/ci-jobs/ci-jobs.py) lists the CircleCI jobs of your open pull requests and approves the on-hold approval jobs that its config names, by number or at a prompt; `ci-jobs.py serve` opens the same list as a local dashboard with Approve buttons. Copy `ci-jobs.example.json` to `ci-jobs.json` in the same folder (git ignores it) and fill in the job names and, optionally, your Jira site. It needs `CIRCLECI_TOKEN` and a signed-in `gh`.
+
+`scripts/check/check.sh` checks the repo's consistency and runs in CI on every push, where the slides examples are also built.
 
 ## License
 

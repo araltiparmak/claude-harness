@@ -49,7 +49,7 @@ REMOVE = {
     "mcp, claude.ai": '{"serverName": "<name>"} under deniedMcpServers (Claude Code only), or /mcp per project',
     "mcp, other": "it comes from a plugin or a built-in mod: disable that in /plugin, or /mcp per project",
 }
-HARNESS = "With claude-harness, put settings in claude/settings.json and run scripts/update.sh."
+HARNESS = "With claude-harness, put settings in claude/settings.json and run scripts/update/update.sh."
 
 
 class Row(NamedTuple):
@@ -137,15 +137,25 @@ def created(file):
     return getattr(info, "st_birthtime", info.st_mtime)
 
 
+def shown_kind(kind, project):
+    """The kind as the report shows it: a project plugin and a local server also name their folder, as
+    "plugin, project ~/dev/site" and "mcp, local, ~/dev/site"."""
+    if project and kind == PLUGIN_PROJECT:
+        return f"{kind} {inventory.short(project)}"
+    if project and kind == MCP_LOCAL:
+        return f"{kind}, {inventory.short(project)}"
+    return kind
+
+
 def rows(days):
     """A Row per item: unused first, then new, then used; the most expensive first within each."""
     uses, last = usage(days)
     young = time.time() - NEW_DAYS * 86400
     found = []
-    for name, kind, cost, ref, _project, names in inventory.items(ROOTS):
+    for name, kind, cost, ref, project, names in inventory.items(ROOTS):
         hits = inventory.counts_for(names, uses)
         since = added(kind, ref)
-        found.append(Row(name, kind, cost, sum(uses[h] for h in hits), max((last[h] for h in hits), default=""),
+        found.append(Row(name, shown_kind(kind, project), cost, sum(uses[h] for h in hits), max((last[h] for h in hits), default=""),
                          since is not None and since > young))
     return sorted(found, key=lambda r: (r.uses > 0, r.new, -(r.tokens or 0), r.name))
 

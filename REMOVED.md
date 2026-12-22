@@ -1,6 +1,6 @@
 # Removed
 
-Things taken out of this repo that may come back. Each one is still in git at the commit its command names; the command brings the files back. After a restore, do the steps listed with it, then run `scripts/check.sh` and `scripts/update.sh`.
+Things taken out of this repo that may come back. Each one is still in git at the commit its command names; the command brings the files back. After a restore, do the steps listed with it, then run `scripts/check/check.sh` and `scripts/update/update.sh`.
 
 ## visual-check skill
 
@@ -44,3 +44,14 @@ git checkout cb72212 -- skills/visuals/diagrams/scripts/page.sh
 ```
 
 - Add the "Web page or Artifact" bullet back under Delivery in `skills/visuals/diagrams/SKILL.md` (see `git show cb72212:skills/visuals/diagrams/SKILL.md`).
+
+## eliminate skill
+
+Listed every plugin, MCP server and skill that loads into each session with its tokens and recent use, asked section by section which to remove, and removed the chosen ones. Removed because `context-report` gives the same list and says where to turn each item off, without changing files.
+
+```bash
+git checkout 61013e7 -- skills/eliminate
+```
+
+- Add its row to the README skill table.
+- `eliminate.py` reads `Item.project` from worklog's `inventory.py`, as `context-report` does.

@@ -19,4 +19,4 @@ Run `python3 context-report.py [days]` (this skill's folder), with the number of
 3. Say that items marked `new` are too young to judge.
 4. For each item named, give the line from "Where to remove an unused item" that fits its kind, with the real name in place of `<name>`.
 
-Change no file and remove nothing unless the user then asks for a named item. Then make that change in the user's settings (with claude-harness: `claude/settings.json`, then `scripts/update.sh`), and say that a new session starts without it.
+Change no file and remove nothing unless the user then asks for a named item. Then make that change in the user's settings (with claude-harness: `claude/settings.json`, then `scripts/update/update.sh`), and say that a new session starts without it.

@@ -2,8 +2,9 @@
   "jira_url": "",
   "jira_email": "",
   "jira_prefixes": [],
-  "support_prefixes": [],
+  "ignore_keys": [],
   "exclude_repos": [],
+  "tooling_repos": [],
   "dev_dir": "~/dev",
   "jira_in_progress": "In Progress"
 }

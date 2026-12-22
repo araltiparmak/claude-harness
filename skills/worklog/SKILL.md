@@ -1,6 +1,6 @@
 ---
 name: worklog
-description: Writes a one-page report of how the user works with Claude Code and what the work was - tips and measures on tokens, context and session quality, the most expensive sessions, then the Jira tickets, support tickets, pull requests and code reviews with a one-line outcome, active time and cost per ticket - or a page without costs to share. Runs only when typed as /worklog.
+description: Writes a one-page report of the user's Claude Code habits (tokens, context, lines changed, tips, costliest sessions) and of the work (Jira tickets, pull requests, reviews, time and cost), and with share publishes it as a private Artifact link. Use only when typed as /worklog, optionally with week, last-month, a date or share.
 disable-model-invocation: true
 ---
 
@@ -8,18 +8,26 @@ disable-model-invocation: true
 
 Arguments passed: $ARGUMENTS
 
-Run these from this skill's folder.
+Run every command as `python3 ~/.claude/skills/worklog/worklog.py ...`, from any folder. Below, `worklog.py` means that path.
 
-1. Run `python3 worklog.py prepare [period]`. It prints JSON: `sessions`, the sessions the rules gave no ticket (date, repo, branches, title, first prompt, cost, and `in_progress`: the Jira issues the user had in progress that day); `tickets`, the period's tickets with their sub-tasks, pull request titles, session titles, hours, cost and current note; and `assigned`, the other Jira issues assigned to the user and updated in the period.
-2. Map: for each session, choose a key from `tickets` (or a sub-task) or `assigned` only when its title, prompt, repo or branch clearly matches. A single `in_progress` issue is a strong hint, not proof: take it when nothing in the session points elsewhere. Leave a session unmapped when it is personal, general or unclear; it stays in Other work. Do not invent keys. Save the choices in one call: `python3 worklog.py map SESSION KEY [SESSION KEY...]`. They go to `<DEV_DIR>/worklog/mapped.json`, and the page marks those sessions as mapped. To undo one, remove its line from that file.
-3. Notes: for each ticket in `tickets` that cost $1 or more, plus each ticket you just mapped sessions to, write one sentence on what was done, from its pull request and session titles: past tense, plain words, the outcome first, at most 20 words, no cost, no guesses beyond those titles. Keep a current note that still fits. Save them in one call: `python3 worklog.py note KEY "sentence" [KEY "sentence"...]`. They go to `<DEV_DIR>/worklog/notes.json` and show at the top of the ticket's box.
-4. Run `python3 worklog.py report [period]`, adding `--share` when the arguments include `share`.
+1. Run `worklog.py prepare [period]`. It prints compact JSON:
+   - `sessions`: the sessions that the rules gave no ticket and that no earlier `map` call saw, with id, date, repo, cost, branches (only non-default ones), title and the start of the first prompt.
+   - `in_progress`: `{date: {key: summary}}`, the Jira issues the user had in progress on the days of those sessions.
+   - `tickets`: the period's tickets with key, summary, cost and `children` (sub-tasks, an epic's stories and saved parents). A ticket that needs a note also has `note` (the current one, maybe empty), `hours`, `repos`, `pull_requests` and `sessions` (titles).
+   - `assigned`: `{key: summary}`, the other Jira issues assigned to the user and updated in the period.
+2. Map: for each session, choose a key from `tickets` (or one of its children) or `assigned` only when its title, prompt, repo or branch clearly matches. A single `in_progress` issue on its date is a strong hint, not proof: take it when nothing in the session points elsewhere. Give `-` to a session that is personal, general or unclear; it stays in Other work, and `prepare` does not offer it again. Do not invent keys.
+3. Notes: for each ticket that has a `sessions` list, plus each ticket you just mapped sessions to, write one sentence on what was done, from its pull request and session titles: past tense, plain words, the outcome first, at most 20 words, no cost, no guesses beyond those titles. Keep a current `note` that still fits: do not save it again.
+4. Save and report in one Bash call. Leave out a command that has nothing to save:
+   `worklog.py map SESSION KEY [SESSION KEY...] && worklog.py note KEY "sentence" [KEY "sentence"...] && worklog.py report [period]`
 
-- period: empty for this month, `last-month` when the arguments ask for last month (in any language), or a first day such as `2026-07-01`.
-- Skip step 2 when `sessions` is empty or Jira gave no `tickets` and no `assigned`, and step 3 when `tickets` is empty.
+- period: empty for this month, `week` for this week (Monday to today), `last-month` when the arguments ask for last month (in any language), or a first day such as `2026-07-01`.
+- Skip step 2 when `sessions` is empty or Jira gave no `tickets` and no `assigned`, and step 3 when no ticket needs a note.
+- `map` writes to `<DEV_DIR>/worklog/mapped.json`, and the page marks the mapped sessions. To undo one, remove its line from that file. `worklog.py prepare [period] --all` offers the `-` sessions again.
+- `note` writes to `<DEV_DIR>/worklog/notes.json`, and the note shows at the top of the ticket's box.
+- When the user says that two tickets are parent and child and Jira does not show it, run `worklog.py parent CHILD PARENT [CHILD PARENT...]`. It writes to `<DEV_DIR>/worklog/parents.json`, and the child's work then shows in the parent's box.
 
 The report writes the page, opens it and prints a few lines, the top tip among them. Pass those lines on with how many sessions you mapped and to which tickets, and how many notes you wrote; do not read the page.
 
-Only when the arguments include `share`: the report writes `share.html`, the page for other readers (work, outcomes and time; no costs, no Using Claude sections). Read the page printed after `Page:` and publish it with the Artifact tool (icon `chart`), then give the link. Keep one link: `<DEV_DIR>/worklog/share.json` holds its artifact URL; when it has one, read that artifact and publish to its URL, otherwise publish a new one and write its URL there. It is private until the user shares it. Without `share`, only what `prepare` prints goes to the model; `worklog.py report` in a shell runs with no model and reuses the mappings and notes saved before.
+Only when the arguments include `share`: publish the file printed after `Page:` with `publish_files` as `index.html` (icon `chart`), then give the link. Do not read the page: its bytes must not enter the context. Publish the whole file as the report wrote it; do not remove, shorten or redact any part. The script only writes the page; publishing is your step. Keep one link: `<DEV_DIR>/worklog/share.json` holds its artifact URL; when it has one, call `get_artifact` for its version and publish to that slug with `base_version`, otherwise publish a new one and write its URL there. It is private until the user shares it. Without `share`, only what `prepare` prints goes to the model; `worklog.py report` in a shell runs with no model and reuses the mappings and notes saved before.
 
-When the user asks about setup, or the page misses pull requests, tickets or sessions, run `python3 worklog.py check` and pass on its lines; `README.md` has the setup steps. When the user asks why a session landed where it did, read the docstrings of `collect`, `ticket` and `Jira.pick` in `worklog.py`; for what a measure or tip means, read `measures` and `TIPS` there.
+When the user asks about setup, or the page misses pull requests, tickets or sessions, run `worklog.py check` and pass on its lines. To set up or change the settings, ask the user to run `python3 ~/.claude/skills/worklog/worklog.py setup` in a separate terminal window; it asks questions, so it cannot run from the Bash tool or after `!` (neither gives it an input). `README.md` has the setup steps. When the user asks why a session landed where it did, read the docstrings of `collect`, `ticket`, `Jira.pick` and `Jira.top` in `worklog.py`; for what a measure or tip means, read `measures` and `TIPS` there.
