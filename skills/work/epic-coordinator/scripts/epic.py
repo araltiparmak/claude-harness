@@ -3,7 +3,6 @@ import json
 import os
 import re
 import subprocess
-import sys
 from pathlib import Path
 
 EPICS = Path(os.environ.get("EPICS_DIR") or Path.home() / "dev" / "docs" / "epics")
@@ -25,11 +24,15 @@ def brief(text, limit):
     return " ".join(text.split())[:limit]
 
 
+class GhFailed(SystemExit):
+    """Stops the script with a message, unless the caller can go on without the answer."""
+
+
 def gh(*args):
     """What gh prints. When gh fails the script stops, so a failed call never looks like an empty answer."""
     out = subprocess.run(["gh", *args], capture_output=True, text=True)
     if out.returncode:
-        sys.exit(f"gh {' '.join(args[:2])} failed: {out.stderr.strip()}")
+        raise GhFailed(f"gh {' '.join(args[:2])} failed: {out.stderr.strip()}")
     return out.stdout
 
 

@@ -171,14 +171,10 @@
 <!-- FOOTER: always the last band. Team, driver, date of the last update -->
 <footer class="band"><div class="wrap"><p class="note" style="margin:0">Team name · Driver Name · Updated 10 Dec 2026</p></div></footer>
 
-<script>
+<script type="module">
 // The saved status of each task, and the used price. An editor also gets a status menu in each task.
-(async function () {
-  if (typeof claude === "undefined") return;
-  var L = { todo: "To do", wip: "In progress", done: "Done" }, db = null, can = false;
-  try { db = await claude.use("db"); } catch (e) { /* no database here: the page stays as written */ }
-  if (!db) return;
-  try { can = await (await claude.use("user")).canEdit(); } catch (e) { /* unknown reader: no status menus */ }
+function live(db, can) {
+  var L = { todo: "To do", wip: "In progress", done: "Done" };
   function badge(task) { return task.querySelector("summary .st"); }
   function paint(task, k) {
     if (!task || !L[k]) return;
@@ -207,7 +203,11 @@
       if (d.id === "current" && u && t) t.textContent = "used $" + Number(u.total || 0).toFixed(2) + " (" + (u.updated || "") + ")";
     });
   }, function () {});
-})();
+}
+var db = null, can = false;
+try { db = await claude.use("db"); } catch (e) { /* no database here: the page stays as written */ }
+try { can = await (await claude.use("user")).canEdit(); } catch (e) { /* unknown reader: no status menus */ }
+if (db) live(db, can);
 </script>
 <script>
 // A click on a diagram shows it full screen, and a link to something in a closed box opens the box.

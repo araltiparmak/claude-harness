@@ -122,6 +122,12 @@ def merged_bases(prs, key):
             if repo_of(other) == repo_of(key) and pr["head"] == prs[key]["base"] and pr["state"] == "MERGED"]
 
 
+def stale_threads(pr, now):
+    """The open threads of a PR that have waited too long."""
+    return [thread for thread in pr["threads"]
+            if now - datetime.fromisoformat(thread["at"].replace("Z", "+00:00")) > STALE_THREAD]
+
+
 def blockers(prs):
     """{"repo#n kind": detail} of what holds up each open PR."""
     found, now = {}, datetime.now(timezone.utc)
@@ -136,9 +142,8 @@ def blockers(prs):
             found[f"{key} conflict"] = f"base {pr['base']}"
         for other in merged_bases(prs, key):
             found[f"{key} rebase"] = f"base PR {other} merged"
-        for thread in pr["threads"]:
-            if now - datetime.fromisoformat(thread["at"].replace("Z", "+00:00")) > STALE_THREAD:
-                found[f"{key} thread {thread['where']}"] = f"{thread['by']}: {thread['text']}"
+        for thread in stale_threads(pr, now):
+            found[f"{key} thread {thread['where']}"] = f"{thread['by']}: {thread['text']}"
     return found
 
 

@@ -1,15 +1,3 @@
-/* Themes: type, colours, and p* for the panels (cards, the "after" half). --hs scales headings, because the display faces differ in width. */
-[data-film=machine]{color-scheme:dark;--bg:#0a1012;--ink:#e6efeb;--dim:#a9b9b6;--accent:#9fdcb9;--line:#40524f;--on:#07150e;--p:#9fdcb9;--pi:#07150e;--pd:#1d3a2c;
-  --display:"Saira Extra Condensed",Impact,sans-serif;--body:Saira,system-ui,sans-serif;--dw:600;--hs:1.12}
-[data-film=noir]{color-scheme:dark;--bg:#0b0b0d;--ink:#f3f1ea;--dim:#bdbab1;--accent:#ee4b50;--line:#4a4a4e;--on:#150203;--p:#eceae2;--pi:#121214;--pd:#45443f;
-  --display:"Bodoni Moda",Didot,serif;--body:Newsreader,Georgia,serif;--dw:600;--hs:1}
-[data-film=western]{color-scheme:dark;--bg:#1f0c14;--ink:#ffeedb;--dim:#e2c0ac;--accent:#ffb072;--line:#7a4541;--on:#2a0f14;--p:#eccfa4;--pi:#33130f;--pd:#5f3526;
-  --display:Bevan,Rockwell,serif;--body:"Zilla Slab",Rockwell,serif;--dw:400;--hs:.76}
-[data-film=dojo]{color-scheme:light;--bg:#f3f3ef;--ink:#15161a;--dim:#505157;--accent:#bf1f1a;--line:#a9a9a3;--on:#fff;--p:#17181c;--pi:#f6f6f2;--pd:#c9c9c4;
-  --display:"Zen Antique","Hiragino Mincho ProN",serif;--body:"Zen Kaku Gothic New",system-ui,sans-serif;--dw:400;--hs:.94}
-[data-film=chisel]{color-scheme:dark;--bg:#0d151b;--ink:#eef2f3;--dim:#b3c0c6;--accent:#ff7a3d;--line:#33454f;--on:#0d151b;--p:#e6eaeb;--pi:#0d151b;--pd:#35454e;
-  --display:Archivo,system-ui,sans-serif;--body:Archivo,system-ui,sans-serif;--dw:800;--hs:.84}
-
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:clamp(18px,1.9vw,32px)/1.42 var(--body);overflow:hidden}
@@ -79,7 +67,7 @@ p{margin:0}
 [data-shot=credits] .in{align-items:center;text-align:center}
 .cast{display:grid;gap:clamp(8px,1vw,18px);width:100%}
 .cast div{display:grid;grid-template-columns:1fr 1fr;gap:clamp(16px,2.4vw,44px);align-items:baseline}
-.cast span{text-align:right;color:var(--ink)}.cast h3{text-align:left;grid-column:2;grid-row:1}.cast span{grid-column:1;grid-row:1}
+.cast h3{text-align:left;grid-column:2;grid-row:1}.cast span{grid-column:1;grid-row:1;text-align:right;color:var(--ink)}
 .go{background:var(--accent);color:var(--on);text-decoration:none;font-weight:600;padding:.6em 1.4em;min-height:44px}
 [data-shot=credits] .lead{color:var(--ink);max-width:none}
 .rolling{overflow:hidden}
@@ -95,8 +83,15 @@ p{margin:0}
 :is(.go,.nav button):focus-visible{outline:3px solid var(--accent);outline-offset:-3px}
 .go:focus-visible{outline-color:var(--ink);outline-offset:3px}
 
+/* The themes. Each sets its type, colours, p* for the panels (cards, the "after" half) and how words arrive (--in, --it).
+   --hs scales headings, because the display faces differ in width. */
+
 /* ---- machine: measuring marks and corner brackets */
 [data-film=machine]{
+  color-scheme:dark;--bg:#0a1012;--ink:#e6efeb;--dim:#a9b9b6;--accent:#9fdcb9;--line:#40524f;--on:#07150e;--p:#9fdcb9;--pi:#07150e;--pd:#1d3a2c;
+  --display:"Saira Extra Condensed",Impact,sans-serif;--body:Saira,system-ui,sans-serif;--dw:600;--hs:1.12;
+  --in:scan;--it:.6s;
+
   h1,[data-shot=card] h2{text-transform:uppercase;line-height:.92}
   .stat{padding-top:18px;background:repeating-linear-gradient(90deg,var(--line) 0 2px,transparent 2px 14px) 0 0/100% 8px no-repeat}
   .card{background:
@@ -108,6 +103,10 @@ p{margin:0}
 }
 /* ---- noir: an evidence board, tied with red string */
 [data-film=noir]{
+  color-scheme:dark;--bg:#0b0b0d;--ink:#f3f1ea;--dim:#bdbab1;--accent:#ee4b50;--line:#4a4a4e;--on:#150203;--p:#eceae2;--pi:#121214;--pd:#45443f;
+  --display:"Bodoni Moda",Didot,serif;--body:Newsreader,Georgia,serif;--dw:600;--hs:1;
+  --in:lamp;--it:1s;
+
   h1{letter-spacing:-.025em;line-height:.96}
   .stat+.stat{border-top:1px solid var(--line);padding-top:14px}
   [data-shot=card] h2{margin-bottom:9vh}
@@ -118,11 +117,15 @@ p{margin:0}
   .card:nth-child(2){rotate:1.1deg;translate:0 22px}.card:nth-child(3){rotate:-.7deg}
   .card::before{content:"";position:absolute;left:50%;top:14px;width:20px;height:20px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ff8d8d,#c9262c 45%,#6d0c10);box-shadow:3px 7px 6px rgba(0,0,0,.45)}
   .list li{border-bottom:1px solid var(--line)}
-  .list li::before{width:.95em;height:.55em;top:calc(clamp(14px,1.7vw,30px) + .42em);border-left:3px solid var(--accent);border-bottom:3px solid var(--accent);rotate:-48deg;width:.85em;height:.42em}
+  .list li::before{top:calc(clamp(14px,1.7vw,30px) + .42em);border-left:3px solid var(--accent);border-bottom:3px solid var(--accent);rotate:-48deg;width:.85em;height:.42em}
   .frame{border:14px solid #eceae2;border-bottom-width:40px;rotate:-1deg}
 }
 /* ---- western: printed bills nailed to the wall */
 [data-film=western]{
+  color-scheme:dark;--bg:#1f0c14;--ink:#ffeedb;--dim:#e2c0ac;--accent:#ffb072;--line:#7a4541;--on:#2a0f14;--p:#eccfa4;--pi:#33130f;--pd:#5f3526;
+  --display:Bevan,Rockwell,serif;--body:"Zilla Slab",Rockwell,serif;--dw:400;--hs:.76;
+  --in:stamp;--it:.45s;
+
   h1{line-height:1}
   [data-shot=card] h2{margin-bottom:14vh}
   .kick{font-family:var(--body);font-weight:600;font-size:clamp(20px,1.8vw,30px)}
@@ -138,6 +141,10 @@ p{margin:0}
 }
 /* ---- dojo: paper, ink, hanging scrolls */
 [data-film=dojo]{
+  color-scheme:light;--bg:#f3f3ef;--ink:#15161a;--dim:#505157;--accent:#bf1f1a;--line:#a9a9a3;--on:#fff;--p:#17181c;--pi:#f6f6f2;--pd:#c9c9c4;
+  --display:"Zen Antique","Hiragino Mincho ProN",serif;--body:"Zen Kaku Gothic New",system-ui,sans-serif;--dw:400;--hs:.94;
+  --in:brush;--it:1.1s;
+
   .slide{--shade:58%}
   .cards{gap:clamp(40px,4vw,72px)}
   [data-shot=card] h2{font-size:calc(clamp(36px,5.6vw,98px)*var(--hs));max-width:11ch;line-height:1.14}
@@ -155,6 +162,10 @@ p{margin:0}
 }
 /* ---- chisel: wide letters, slabs with their corners cut off */
 [data-film=chisel]{
+  color-scheme:dark;--bg:#0d151b;--ink:#eef2f3;--dim:#b3c0c6;--accent:#ff7a3d;--line:#33454f;--on:#0d151b;--p:#e6eaeb;--pi:#0d151b;--pd:#35454e;
+  --display:Archivo,system-ui,sans-serif;--body:Archivo,system-ui,sans-serif;--dw:800;--hs:.84;
+  --in:strike;--it:.32s;
+
   :is(h1,h2,h3,.big){font-stretch:125%;letter-spacing:-.025em;line-height:.98}
   [data-shot=card]::before{background:none}
   [data-shot=card] .in{align-items:flex-start;text-align:left}
@@ -174,7 +185,6 @@ p{margin:0}
 /* how the words arrive: once per slide, in the manner of the film */
 .live:not([data-shot=credits]) .in>*{animation:var(--in) var(--it,.9s) cubic-bezier(.2,.7,.2,1) backwards}
 .live .in>:nth-child(2){animation-delay:.18s!important}.live .in>:nth-child(3){animation-delay:.36s!important}
-[data-film=machine]{--in:scan;--it:.6s}[data-film=noir]{--in:lamp;--it:1s}[data-film=western]{--in:stamp;--it:.45s}[data-film=dojo]{--in:brush;--it:1.1s}[data-film=chisel]{--in:strike;--it:.32s}
 @keyframes scan{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(-20% -20% -20% -20%)}}
 @keyframes lamp{0%{opacity:0}18%{opacity:.7}26%{opacity:.1}44%{opacity:.8}52%{opacity:.35}}
 @keyframes strike{from{opacity:0;transform:scale(1.22)}}

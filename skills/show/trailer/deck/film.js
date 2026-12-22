@@ -35,7 +35,7 @@ const load=()=>{
   gl.linkProgram(p);
   // Without a scene the slides still read well on the flat theme colour.
   if(!gl.getProgramParameter(p,gl.LINK_STATUS)){prog=null;cv.hidden=true;return}
-  cv.hidden=false;gl.useProgram(prog=p);
+  cv.hidden=false;prog=p;gl.useProgram(p);
   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
   const a=gl.getAttribLocation(p,'a');gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);
   u=Object.fromEntries(['R','M','C','T','B'].map(n=>[n,gl.getUniformLocation(p,n)]));
@@ -65,8 +65,8 @@ const SPEED=45;
 const roll=()=>{
   last.classList.remove('rolling');
   if(at!==slides.length-1)return;
-  const c=last.querySelector('.in'),from=last.clientHeight-c.offsetTop-90,to=-(c.offsetTop+c.offsetHeight);
-  last.style.setProperty('--from',from+'px');last.style.setProperty('--to',to+'px');last.style.setProperty('--dur',(from-to)/SPEED/.82+'s');
+  const c=last.querySelector('.in'),from=last.clientHeight-c.offsetTop-90,up=c.offsetTop+c.offsetHeight;
+  last.style.setProperty('--from',from+'px');last.style.setProperty('--to',`-${up}px`);last.style.setProperty('--dur',(from+up)/SPEED/.82+'s');
   last.classList.add('rolling');
 };
 const go=i=>{

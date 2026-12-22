@@ -17,6 +17,7 @@ import functools
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import urllib.error
@@ -102,9 +103,10 @@ def approve(workflow, job_id):
     if not re.fullmatch(r"[\w-]+", workflow):  # it goes into the API path
         raise ValueError("not a workflow id")
     jobs = circleci(f"workflow/{workflow}/job")["items"]
-    if not any(job["id"] == job_id and approvable(job) for job in jobs):
+    found = next((job["id"] for job in jobs if job["id"] == job_id and approvable(job)), None)
+    if not found:
         raise ValueError("it no longer waits, or approval_jobs in the config does not name it")
-    circleci(f"workflow/{workflow}/approve/{job_id}", method="POST")
+    circleci(f"workflow/{workflow}/approve/{found}", method="POST")
 
 
 def waiting(prs):
@@ -153,22 +155,29 @@ class Dashboard(BaseHTTPRequestHandler):
         # Only this machine's browser tab: refuse other hosts (DNS rebinding) and other sites' pages.
         host = self.headers.get("Host", "")
         origin = self.headers.get("Origin")
-        return host.split(":")[0] in ("localhost", "127.0.0.1") and (origin is None or origin == f"http://{host}")
+        return host.split(":")[0] in ("localhost", "127.0.0.1") and (origin is None or urllib.parse.urlsplit(origin).netloc == host)
 
-    def reply(self, code, body, kind="application/json"):
-        data = body if isinstance(body, bytes) else json.dumps(body).encode()
+    def start(self, code, kind):
         self.send_response(code)
         self.send_header("Content-Type", kind)
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
-        self.wfile.write(data)
+
+    def reply(self, code, body):
+        self.start(code, "application/json")
+        self.wfile.write(json.dumps(body).encode())
+
+    def page(self):
+        self.start(200, "text/html; charset=utf-8")
+        with Path(__file__).with_name("ci-jobs.html").open("rb") as file:
+            shutil.copyfileobj(file, self.wfile)
 
     def do_GET(self):
         if not self.local():
             return self.reply(403, {"error": "forbidden"})
         if self.path == "/":
-            return self.reply(200, Path(__file__).with_name("ci-jobs.html").read_bytes(), "text/html; charset=utf-8")
+            return self.page()
         if self.path == "/api/prs":
             try:
                 return self.reply(200, {"prs": snapshot(), "jira": config()["jira"]})

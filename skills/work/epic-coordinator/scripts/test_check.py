@@ -60,7 +60,9 @@ def thread(by, hours, resolved=False):
             "comments": {"nodes": [{"author": {"login": by}, "createdAt": at, "bodyText": "Why?\nTell me."}]}}
 
 
-class Base(unittest.TestCase):
+class Base:
+    """The set-up and the helpers of the test cases below."""
+
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -98,7 +100,7 @@ class Base(unittest.TestCase):
         self.run_check("--usage-done")
 
 
-class Changes(Base):
+class Changes(Base, unittest.TestCase):
     def test_the_first_run_reports_everything_and_a_quiet_one_prints_one_line(self):
         self.github.set("api#7")
         self.assertEqual(self.run_check(), ["NEW api#7 ABC-1 Export (open)", "STATUS task-1 - -> wip",
@@ -141,7 +143,7 @@ class Changes(Base):
         self.assertEqual(self.state(), before)
 
 
-class Rules(Base):
+class Rules(Base, unittest.TestCase):
     def test_a_thread_blocks_when_someone_else_has_waited_two_hours(self):
         self.github.set("api#7", threads=[thread("ann", 1), thread("me", 5), thread("ann", 5, resolved=True)])
         self.assertNotIn("BLOCKER", "\n".join(self.run_check()))
@@ -171,7 +173,7 @@ class Rules(Base):
         self.assertNotIn("STATUS", "\n".join(self.run_check()))  # done or not: only the user knows
 
 
-class Schedule(Base):
+class Schedule(Base, unittest.TestCase):
     def at(self, moment):
         """Sets the clock of check.py."""
         class Clock(datetime):

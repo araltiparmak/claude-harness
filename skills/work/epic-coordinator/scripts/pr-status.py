@@ -15,13 +15,15 @@ import os
 import re
 import subprocess
 import sys
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from epic import brief, gh, pull_request
+from epic import GhFailed, brief, gh, pull_request
 
 TAIL = 8  # log lines for each failed step
 FINDINGS = 15  # lines of the Sonar part
+NAME = re.compile(r"[\w.][\w.-]*")  # an owner or a repo: never an option of gh
 ERRORS = re.compile(r"error|fail|exception|exited|not match|denied", re.I)
 ACTIONS_JOB = re.compile(r"/actions/runs/\d+/job/(\d+)")
 CIRCLECI_JOB = re.compile(r"/workflow/([0-9a-f-]+)/job/([0-9a-f-]+)")
@@ -49,9 +51,9 @@ def circleci_log(workflow, job):
     """The end of each failed step. Only the old API (v1.1) has the steps, and it knows a job by its number."""
     jobs = circleci(f"https://circleci.com/api/v2/workflow/{workflow}/job")["items"]
     found = next(item for item in jobs if item["id"] == job)
-    slug = found["project_slug"].replace("github", "gh")
+    slug, number = urllib.parse.quote(found["project_slug"].replace("github", "gh")), int(found["job_number"])
     lines = []
-    for step in circleci(f"https://circleci.com/api/v1.1/project/{slug}/{found['job_number']}")["steps"]:
+    for step in circleci(f"https://circleci.com/api/v1.1/project/{slug}/{number}")["steps"]:
         for action in step["actions"]:
             if action.get("failed") and action.get("output_url"):
                 output = "".join(part.get("message", "") for part in circleci(action["output_url"]))
@@ -67,7 +69,7 @@ def log(link, repo):
             return tail(gh("run", "view", "--job", actions[1], "-R", repo, "--log-failed"))
         if circle and os.environ.get("CIRCLECI_TOKEN"):
             return circleci_log(*circle.groups())
-    except (Exception, SystemExit) as problem:  # a log is a help, not a must: the link is there too
+    except (Exception, GhFailed) as problem:  # a log is a help, not a must: the link is there too
         return [f"(no log: {problem!r})"]
     return []
 
@@ -112,9 +114,11 @@ def sonar(repo, number):
 
 
 def main(argv):
-    if len(argv) != 4 or argv[2] != "--owner" or not argv[1].isdigit():
+    if len(argv) != 4 or argv[2] != "--owner" or not argv[1].isdecimal():
         sys.exit(__doc__)
-    repo, number, _, owner = argv
+    repo, number, owner = argv[0], str(int(argv[1])), argv[3]
+    if not NAME.fullmatch(repo) or not NAME.fullmatch(owner):
+        sys.exit(__doc__)
     pr = pull_request(owner, repo, number, FIELDS)
     print("\n".join([f"{owner}/{repo}#{number}", *ci(pr, f"{owner}/{repo}", number), *threads(pr),
                      *sonar(repo, number)]))
