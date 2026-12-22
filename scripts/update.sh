@@ -14,8 +14,8 @@ MINE="$(cd "$(dirname "$0")/.." && pwd)"
 PRIVATE="${PRIVATE_DIR:-$HOME/dev/private-skills}"
 PRIVATE_URL="${PRIVATE_URL:-}"
 DEST="$HOME/.claude/skills"
-EXTERNAL="$MINE/external-skills.yaml"
-CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/claude-harness/repos"   # same folder as CACHE in external-skills.py
+EXTERNAL="$MINE/external-skills.txt"
+CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/claude-harness/repos"
 
 sync_repo() {
   local dir="$1" url="$2"
@@ -49,6 +49,16 @@ skipped() {
     [[ "/$skill/" == *"/$word/"* ]] && { echo "skipped $skill (SKIP_SKILLS)"; return 0; }
   done
   return 1
+}
+
+# skill_in <clone> <name>: the folder of the first SKILL.md in the clone, sorted, whose name: line
+# is <name>; nothing when there is none.
+skill_in() {
+  local md
+  while IFS= read -r md; do
+    [[ "$(sed -n '/^name:/{s/^name:[[:space:]]*//;s/[[:space:]]*$//;p;q;}' "$md")" == "$2" ]] && { dirname "$md"; break; }
+  done < <(find "$1" -name SKILL.md -not -path '*/.git/*' | sort)
+  return 0
 }
 
 # Bash reads a script while it runs. main is read whole before it starts, so the pull below
@@ -91,34 +101,49 @@ main() {
     done < <(find "$repo/skills" -name SKILL.md | sort)
   done
 
-  # Skills from other repos: external-skills.py checks the list, this script clones or pulls
-  # each repo, then `external-skills.py resolve` finds every listed skill by its SKILL.md name.
+  # Skills from other repos, listed in external-skills.txt as "<https URL of the repo> <skill name>":
+  # clone or pull each repo, link each skill (found by the name: line of its SKILL.md), and delete
+  # the clones of repos the list no longer names.
   ext_names=" "
   ext_ok=0
   if [[ -f "$EXTERNAL" ]]; then
     echo "== link external skills"
-    if pairs="$(python3 -I "$MINE/scripts/external-skills.py")"; then
+    if bad="$(grep -nvE '^[[:space:]]*(#.*)?$|^https://[^[:space:]/]+/[^[:space:]/]+/[^[:space:]/]+[[:blank:]]+[a-z0-9-]+[[:blank:]]*$' "$EXTERNAL")"; then
+      echo "warn: these lines of external-skills.txt are not '<https URL> <skill name>'; external links left as they were:" >&2
+      echo "$bad" >&2
+    else
       ext_ok=1
-      while IFS= read -r url; do
-        mkdir -p "$(dirname "$CACHE/${url#https://}")"
-        sync_repo "$CACHE/${url#https://}" "$url"
-      done < <(cut -f1 <<< "$pairs" | sort -u)
-      while IFS=$'\t' read -r name src; do
+      repos=" "
+      while read -r url name; do
+        clone="$CACHE/${url#https://}"
+        if [[ "$repos" != *" $url "* ]]; then
+          repos+="$url "
+          mkdir -p "$(dirname "$clone")"
+          sync_repo "$clone" "$url"
+        fi
+        [[ -d "$clone/.git" ]] || continue   # sync_repo has reported the failed clone
         skipped "$name" && continue
         case "$mine_names" in
           *" $name "*) echo "skip $name: a skill of your own has that name" >&2; continue ;;
           *) ;;
         esac
+        src="$(skill_in "$clone" "$name")"
+        [[ -n "$src" ]] || { echo "warn: $url has no skill named $name" >&2; continue; }
         ext_names+="$name "
         link "$src" "$name" && echo "linked  $name (external)"
-      done < <(python3 -I "$MINE/scripts/external-skills.py" resolve)
-    else
-      echo "warn: external-skills.yaml has problems; external links left as they were" >&2
+      done < <(grep '^https://' "$EXTERNAL")
+      for git in "$CACHE"/*/*/*/.git; do
+        clone="${git%/.git}"
+        [[ -d "$git" && "$repos" != *" https://${clone#"$CACHE"/} "* ]] || continue
+        rm -rf "$clone"
+        echo "removed clone ${clone#"$CACHE"/}"
+      done
+      [[ ! -d "$CACHE" ]] || find "$CACHE" -mindepth 1 -maxdepth 2 -type d -empty -delete   # emptied owner and host folders
     fi
   fi
 
   # Remove links into these repos that are dangling or skipped, and external links no longer listed.
-  # With a broken external-skills.yaml, external links stay until the file is fixed.
+  # With a broken external-skills.txt, external links stay until the file is fixed.
   for entry in "$DEST"/*; do
     [[ -L "$entry" ]] || continue
     case "$(readlink "$entry")" in

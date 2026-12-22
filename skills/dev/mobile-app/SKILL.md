@@ -3,7 +3,7 @@ name: mobile-app
 description: Recommends the default stack for a new Expo + React Native + TypeScript app (package manager, styling, animation, navigation, state, storage, dev workflow), one decision at a time. Use when the user starts a new mobile app, or asks which package manager, UI library, or dev workflow to use with Expo.
 ---
 
-Default stance for a new Expo + TypeScript + React Native app. These are **recommendations with rationale**: walk through them one at a time in the `grilling` interview pattern (state the recommendation and why, wait for confirmation, then move on). The user may deviate from any default; accept the first answer. Update this file when a project reveals a better default or a real exception.
+Default stance for a new Expo + TypeScript + React Native app. These are **recommendations with rationale**: walk through them one at a time (state the recommendation and why, wait for confirmation, then move on). The user may deviate from any default; accept the first answer. Update this file when a project reveals a better default or a real exception.
 
 ## 1. Package manager → npm
 

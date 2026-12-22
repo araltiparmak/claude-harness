@@ -6,7 +6,8 @@ files or reviewed a pull request, cost and tokens per model, subagent cost, cont
 prompts, interrupts and failed tool calls, and what it used (skills, slash commands, MCP servers, hooks, subagents).
 
 A session's cost and tokens are Claude Code's own figures when ~/.claude.json still holds them, since they count
-API calls the transcript leaves out; otherwise its replies priced at the list prices in models.json.
+API calls the transcript leaves out; otherwise its replies priced at the list prices in models.json. What a model
+missing there cost is a guess, and the row keeps it by model id (guessed).
 """
 import json
 import os
@@ -30,6 +31,9 @@ PROJECTS = Path.home() / ".claude" / "projects"
 KEY_SHAPE = re.compile(r"\b[A-Za-z][A-Za-z0-9]{1,9}-\d+\b")  # the ledger keeps these; the report filters them
 REVIEW = re.compile(r"gh pr (diff|review|checkout)|<command-name>/code-review")
 COMMAND = re.compile(r"<command-name>/([\w:.-]+)</command-name>")
+# Shell commands that write a file: Claude edits through Bash too.
+WRITES = re.compile(r"\b(sed|perl) -\w*i|\btee\b|\bcat\s*>(?!&)|write_text\(|open\([^)\n]*['\"][wa]b?['\"]"
+                    r"|\bgit (commit|mv|rm|apply)\b")
 INTERRUPT = "[Request interrupted by user"
 SYNTHETIC = "<synthetic>"  # the model of the replies Claude Code writes itself: API errors, usage limits
 TOKENS = {"in": "input_tokens", "out": "output_tokens", "write": "cache_creation_input_tokens",
@@ -65,14 +69,18 @@ def name(model):
 
 
 def price(usage):
-    """What one reply cost in USD at the list prices in models.json, fast mode at the model's fast prices. An
-    unlisted model is priced as default_model."""
+    """What one reply cost in USD at the list prices in models.json: the model's fast prices in fast mode, its long
+    prices when the prompt is over their limit. An unlisted model is priced as default_model."""
     model = listed(usage.get("model")) or MODELS[PRICING["default_model"]]
-    rates = model.get("fast", model["prices"]) if usage.get("speed") == "fast" else model["prices"]
     hour = (usage.get("cache_creation") or {}).get("ephemeral_1h_input_tokens") or 0
     tokens = {"input": usage.get("input_tokens") or 0, "output": usage.get("output_tokens") or 0,
               "cache_read": usage.get("cache_read_input_tokens") or 0,
               "cache_write_5m": (usage.get("cache_creation_input_tokens") or 0) - hour, "cache_write_1h": hour}
+    rates, long = model["prices"], model.get("long")
+    if usage.get("speed") == "fast":
+        rates = model.get("fast", rates)
+    elif long and sum(tokens.values()) - tokens["output"] > long["over"]:
+        rates = long
     return sum(n * rates[kind] for kind, n in tokens.items()) / 1e6
 
 
@@ -111,7 +119,7 @@ def settle(row, figures):
     if row["cost"]:
         row["subagent_cost"] = round(row["subagent_cost"] * total(figures) / row["cost"], 4)
     row.update(models={m: round(usd, 4) for m, usd in models.items()}, cost=round(total(figures), 4),
-               tokens_by_model=tokens, measured=figures)
+               tokens_by_model=tokens, measured=figures, guessed={})
     return row
 
 
@@ -215,7 +223,9 @@ class Session:
         elif name.startswith("mcp__"):
             self.count("mcp", name.split("__")[1])
         elif name == "Bash":
-            self.commands.append(args.get("command", ""))
+            command = args.get("command", "")
+            self.commands.append(command)
+            row["edits"] |= bool(WRITES.search(command))
         row["edits"] |= name in ("Edit", "Write", "NotebookEdit")
         row["review"] |= (name == "Skill" and args.get("skill") == "code-review"
                           or name == "Bash" and bool(REVIEW.search(args.get("command", ""))))
@@ -232,14 +242,17 @@ class Session:
         row["keys"] = list(dict.fromkeys(k.upper() for k in KEY_SHAPE.findall(
             " ".join(self.branches) + "\n" + said + "\n" + commands)))
         row["review"] |= bool(REVIEW.search(said))
-        models, tokens = defaultdict(float), {}
+        models, tokens, guessed = defaultdict(float), {}, defaultdict(float)
         for u in self.usage.values():
             m = name(u.get("model"))
             models[m] += price(u)
+            if not listed(u.get("model")):
+                guessed[u.get("model") or m] += price(u)
             t = tokens.setdefault(m, dict.fromkeys(TOKENS, 0))
             for kind, field in TOKENS.items():
                 t[kind] += u.get(field) or 0
         row["models"] = {m: round(usd, 4) for m, usd in models.items()}
+        row["guessed"] = {m: round(usd, 4) for m, usd in guessed.items()}
         row["cost"] = round(sum(models.values()), 4)
         row["tokens_by_model"] = tokens
         row["subagent_cost"] = round(sum(price(u) for u in self.usage.values() if u["side"]), 4)

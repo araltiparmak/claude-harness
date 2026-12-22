@@ -19,8 +19,8 @@ A **task** is one piece of work that an engineer can deliver alone, like a sub t
 
 ## Steps
 
-1. **Start from the live page.** For an existing Artifact, read its URL first and build on that version. Co-writers publish to it, so their changes stay. For a new page, copy `template.html` to the scratchpad.
-2. **Collect the facts.** Read the epic and its tickets in the issue tracker. Get the state of each PR with `gh pr view`. Check AWS with a read-only profile.
+1. **Start from the live page.** For an existing Artifact, read its URL first and build on that version. Co-writers publish to it, so their changes stay. For a new page, copy `template.html` into the epic's notes folder (see [Epic notes](#epic-notes)).
+2. **Collect the facts.** Read the notes folder first. Then read the epic and its tickets in the issue tracker. Get the state of each PR with `gh pr view`. Check AWS with a read-only profile.
 3. **Draw the diagrams** with the `diagram` skill as PNG files under `img/`: the big picture, and a before and after when the flow changes. Use the Architecture section only when parts are new or changed.
 4. **Fill the sections in this order.** Drop a section that has nothing to say:
 
@@ -56,9 +56,10 @@ A **task** is one piece of work that an engineer can deliver alone, like a sub t
 
 The page is done when every task has an assignee, acceptance criteria and a Proof box, the counts in the hero match the tasks, and every external link has its entry in References.
 
-## Epic skills
+## Epic notes
 
-- **Each epic has its own skill**, in the private skills repo, since it holds work details. The epic skill holds the epic facts, the task list with assignees, the decisions, the open questions, the traps, the live Artifact link and the page source. Create it with the first page. Update it in the same pass as the page.
+- **Each epic has a notes folder**, named by its key, inside the epics folder in `~/dev`, since it holds work details. The `~/dev/CLAUDE.md` map gives the epics folder's path; when the map has none, ask the user for it and add it to the map.
+- The notes folder holds the epic facts, the task list with assignees, the decisions, the open questions, the traps, the live Artifact link and the page source. Create it with the first page. Update it in the same pass as the page.
 
 ## Rules
 

@@ -9,14 +9,19 @@
     "deny": [
       "Bash(terraform apply:*)",
       "Bash(terraform destroy:*)",
+      "Bash(terraform * apply*)",
+      "Bash(terraform * destroy*)",
       "Bash(terragrunt apply:*)",
       "Bash(terragrunt destroy:*)",
+      "Bash(terragrunt * apply*)",
+      "Bash(terragrunt * destroy*)",
       "Bash(terragrunt run-all apply:*)",
       "Bash(terragrunt run-all destroy:*)",
       "Bash(terragrunt run --all apply:*)",
       "Bash(terragrunt run --all destroy:*)",
-      "Read(./.env)",
-      "Read(./.env.*)",
+      "Read(//**/.env)",
+      "Read(//**/.env.[0-9a-df-z]*)",
+      "Read(//**/.env.e[0-9a-wyz]*)",
       "Read(./node_modules/**)",
       "Read(./dist/**)",
       "Read(./.next/**)",
@@ -33,109 +38,15 @@
   },
   "model": "opus",
   "fallbackModel": [
-    "claude-sonnet-5-5"
+    "sonnet"
   ],
   "hooks": {
-    "Notification": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "$HOME/.config/iterm2/cc-status"
-          }
-        ]
-      }
-    ],
-    "PermissionRequest": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "$HOME/.config/iterm2/cc-status"
-          }
-        ]
-      }
-    ],
-    "PostToolUse": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "$HOME/.config/iterm2/cc-status"
-          }
-        ]
-      }
-    ],
-    "PreToolUse": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "$HOME/.config/iterm2/cc-status"
-          }
-        ]
-      }
-    ],
     "SessionEnd": [
       {
         "hooks": [
           {
             "type": "command",
-            "command": "$HOME/.config/iterm2/cc-status"
-          },
-          {
-            "type": "command",
             "command": "python3 $HOME/.claude/skills/worklog/worklog.py record"
-          }
-        ]
-      }
-    ],
-    "SessionStart": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "$HOME/.config/iterm2/cc-status"
-          }
-        ]
-      }
-    ],
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "$HOME/.config/iterm2/cc-status"
-          }
-        ]
-      }
-    ],
-    "StopFailure": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "$HOME/.config/iterm2/cc-status"
-          }
-        ]
-      }
-    ],
-    "SubagentStop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "$HOME/.config/iterm2/cc-status"
-          }
-        ]
-      }
-    ],
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "$HOME/.config/iterm2/cc-status"
           }
         ]
       }
@@ -152,16 +63,8 @@
     "cowork-plugin-management@synced": false,
     "design@synced": false,
     "engineering@synced": false,
-    "productivity@synced": false
-  },
-  "effortLevel": "medium",
-  "modelSettings": {
-    "claude-opus-5-5": {
-      "effortLevel": "medium"
-    },
-    "claude-sonnet-5-5": {
-      "effortLevel": "medium"
-    }
+    "productivity@synced": false,
+    "design@anthropic-plugin-directory": true
   },
   "autoCompactEnabled": true,
   "switchModelsOnFlag": false,

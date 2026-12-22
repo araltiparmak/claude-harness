@@ -39,7 +39,7 @@ PNG is the default; the SVG beside it is for PRs and docs that zoom.
 
 ## Interactive output
 
-Ship one self-contained `.html` with libraries from `cdnjs.cloudflare.com` at pinned versions. Open it in the browser to check it. The same page publishes as a Claude Artifact, which loads scripts from cdnjs; when the Artifact tool is available, `artifact-diagramming` holds the SVG mechanics.
+Ship one self-contained `.html` with libraries from `cdnjs.cloudflare.com` at pinned versions. Open it in the browser to check it. The same page publishes as a Claude Artifact, which loads scripts from cdnjs; when the claude-artifacts tools are available, `guide` with topic `diagrams` holds the SVG mechanics.
 
 ## Environment
 

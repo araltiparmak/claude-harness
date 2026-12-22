@@ -5,10 +5,12 @@ import io
 import json
 import os
 import re
+import sys
 import tempfile
 import time
 import unittest
 import urllib.error
+from datetime import date, timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -185,13 +187,30 @@ class Prepare(Base):
         updated, in_progress = w.jira.updated, w.jira.in_progress
         self.patch(w.jira, updated=lambda since, until: {**updated(since, until), "XYZ-7": other},
                    in_progress=lambda day: {**in_progress(day), "XYZ-8": other})
-        data = self.collect([session(1, ["ABC-1"], 2.0), session(2, repo="tools")])
-        found = json.loads(quiet(w.prepare, ["2026-11-01"]))
-        self.assertEqual(sorted(found["assigned"]), ["ABC-2", "ABC-3", "ABC-4", "ABC-9"])
-        self.assertEqual([s["id"] for s in found["sessions"]], ["s2"])
-        self.assertEqual(list(found["sessions"][0]["in_progress"]), ["ABC-3"])
+        data = self.collect([session(1, ["ABC-1"], 2.0), session(2, repo="tools", prompt="Fix\nthe build")])
+        self.assertEqual(quiet(w.prepare, ["2026-11-01"]).splitlines(), [
+            "Sessions without a ticket: id, repo, branches, cost, title | first prompt",
+            "2026-11-02, in progress: ABC-3", "- s2 tools main $1.00 Session 2 | Fix the build",
+            "Tickets: key, type, repos, cost, summary", "ABC-1 Story api $2.00 Export", "- session: Session 1",
+            "Other issues: key, type, summary", "ABC-2 Sub-task CSV", "ABC-9 Epic Billing", "ABC-3 Bug Typo",
+            "ABC-4 Bug Label"])
         data["notes"] = {"ABC-1": "Shipped the export."}
         self.assertIn("Shipped the export.", page.Page(data).ticket_boxes(data["tickets"], 1, "tickets")[0])
+
+    def test_a_session_decided_on_is_not_offered_again(self):
+        self.collect([session(1, ["ABC-1"], 2.0), session(2, repo="tools"), session(3, repo="tools")])
+        self.patch(sys, argv=["worklog.py", "map", "s2", "-", "s3", "abc-1"])
+        quiet(w.main)
+        self.assertEqual(w.saved(w.MAPPED), {"s2": "", "s3": "ABC-1"})
+        self.assertNotIn("- s", quiet(w.prepare, ["2026-11-01"]).split("Tickets:")[0])
+        with self.assertRaisesRegex(SystemExit, "0 sessions start with zz"):
+            w.session_id("zz")
+
+    def test_with_nothing_to_decide_prepare_writes_the_report(self):
+        self.patch(w.jira, updated=lambda since, until: {}, in_progress=lambda day: {})
+        self.patch(w.webbrowser, open=lambda uri: None)
+        self.collect([session(1, repo="tools"), session(2, repo="tools")])
+        self.assertIn("share.html", quiet(w.prepare, ["2026-11-01", "--share"]))
 
 
 class Pages(Base):
@@ -243,9 +262,11 @@ class Pages(Base):
         self.assertEqual((page.hours(0), page.hours(3), page.hours(90)), ("-", "<0.1h", "1.5h"))
 
     def test_misc_lists_what_loaded_unused_with_its_share_of_the_cached_context(self):
-        for name, description in (("deck", "x" * 30), ("todo", "x" * 30), ("explain", "x" * 393)):
+        for name, description in (("deck", "x" * 30), ("todo", "x" * 30), ("explain", "x" * 293)):
             (inventory.SKILLS / name).mkdir(parents=True)
-            (inventory.SKILLS / name / "SKILL.md").write_text(f"---\nname: {name}\ndescription: {description}\n---\n")
+            file = inventory.SKILLS / name / "SKILL.md"
+            file.write_text(f"---\nname: {name}\ndescription: {description}\n---\n")
+            os.utime(file, (time.time() - 200 * 86400,) * 2)  # added long ago: not new
         (inventory.SKILLS / "synced").mkdir()  # a folder Claude Code keeps there, not a skill
         inventory.STATE.write_text(json.dumps({"projects": {"/dev/site": {"mcpServers": {"playwright": {}}}}}))
         cached = {"Opus": {"in": 0, "out": 0, "read": 1_000_000, "write": 0}}  # $0.20 of cache reads
@@ -260,7 +281,7 @@ class Pages(Base):
         self.assertAlmostEqual(unused[0]["usd"], 2 * 100 / 10_000 * 0.20)  # 1% of the context in 2 sessions
         self.assertIsNone(unused[1]["usd"])
         misc = page.Page(data).misc()
-        self.assertIn("2 items sat in the context of every session without being used", misc)
+        self.assertIn("Not used in the last 90 days: 2 items", misc)
         self.assertIn("<h2>Misc", misc)
 
 
@@ -341,6 +362,17 @@ class Ledger(Base):
         self.assertEqual((row["active"], row["prompt"], row["keys"]), (5.0, "Fix ABC-1 please", ["ABC-1"]))
         self.assertEqual((list(row["models"]), row["context"]["avg"]), (["Opus"], 10))
 
+    def test_a_shell_command_that_writes_a_file_counts_as_an_edit(self):
+        def ran(command):
+            path = self.transcript([{"type": "assistant", "timestamp": "2026-11-01T09:01:00Z", "cwd": "/x", "message": {
+                "id": "m1", "model": "claude-opus-5-5", "usage": {"input_tokens": 10, "output_tokens": 5},
+                "content": [{"type": "tool_use", "name": "Bash", "input": {"command": command}}]}}])
+            return ledger.Session(path).result()["edits"]
+        for command in ("sed -i '' s/a/b/ x", "cat > x <<EOF", "python3 -c 'Path(1).write_text(2)'", "git commit -m x"):
+            self.assertTrue(ran(command), command)
+        for command in ("cat x", "echo hi >&2; cat >&2 x", "git log", "open('x')", "ls | sort"):
+            self.assertFalse(ran(command), command)
+
     def test_refresh_keeps_one_row_per_session(self):
         rows = [session(1, cost=1.0), session(1, cost=2.0), session(2)]
         ledger.LEDGER.write_text("".join(json.dumps(r) + "\n" for r in rows))
@@ -356,6 +388,27 @@ class Ledger(Base):
         self.assertAlmostEqual(ledger.price({**usage, "model": "claude-new-9"}),
                                ledger.price({**usage, "model": "claude-opus-5-5"}))
         self.assertEqual((ledger.name("claude-sonnet-5-5"), ledger.name("claude-haiku-5-5")), ("Sonnet", "Haiku"))
+        self.assertTrue(all(map(ledger.listed, ("claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"))))
+
+    def test_haiku_costs_more_once_its_prompt_is_over_100k_tokens(self):
+        usage = {"model": "claude-haiku-5-5", "input_tokens": 60_000, "cache_read_input_tokens": 40_000,
+                 "output_tokens": 200_000}  # the output is not part of the prompt
+        self.assertAlmostEqual(ledger.price(usage), 0.006 + 0.0004 + 0.10)
+        self.assertAlmostEqual(ledger.price({**usage, "input_tokens": 60_001}), 0.030 + 0.0020 + 0.50, places=5)
+
+    def test_the_headline_flags_a_cost_guessed_for_an_unlisted_model(self):
+        def reply(model):  # $4 at Opus prices
+            return {"type": "assistant", "timestamp": "2026-11-05T09:00:00Z", "cwd": "/x", "message": {
+                "id": "m1", "model": model, "content": [], "usage": {"input_tokens": 1_000_000, "output_tokens": 0}}}
+        self.transcript([reply("claude-new-9")], "s1")
+        self.transcript([reply("claude-opus-5-6")], "s2")
+        data = self.collect([])
+        self.assertEqual(page.Page(data).headline()[-1], (
+            "$8.00", "at API list prices, $4.00 of it guessed: models.json has no prices for claude-new-9"))
+        self.assertNotIn("guessed", str(page.Page(data, share=True).headline()))
+        ledger.CLAUDE_STATE.write_text(json.dumps({"projects": {"/x": {"lastSessionId": "s1", "lastModelUsage": {
+            "claude-new-9": {"costUSD": 5.0, "inputTokens": 1_000_000}}}}}))  # Claude Code's own figure: no guess
+        self.assertEqual(page.Page(self.collect([])).headline()[-1], ("$9.00", "at API list prices"))
 
     def test_claude_codes_figures_win_unless_they_count_less(self):
         reply = {"type": "assistant", "timestamp": "2026-11-01T09:00:00Z", "cwd": "/x",
@@ -421,6 +474,29 @@ class GitHub(Base):
             self.assertEqual(github.commit_pulls(str(self.tmp), "2026-11-01T09:00:00Z", "2026-11-01T10:00:00Z"),
                              ["Export\nABC-1\n"])
         self.assertEqual(asked, [["aaa", "bbb"], ["bbb"]])  # aaa came from commits.json the second time
+
+
+class Context(Base):
+    def test_uses_count_skills_commands_subagents_and_servers_with_their_last_day(self):
+        self.clock("UTC")
+        rows = [session(1, used={"skill": {"pr": 1}, "command": {"pr": 1, "deck": 1}, "agent": {"Explore": 2}}),
+                session(3, used={"skill": {"pr": 1}, "mcp": {"context": 4}})]
+        names, last = w.uses_of(rows)
+        self.assertEqual(names, {"pr": 3, "deck": 1, "Explore": 2, "mcp:context": 4})  # deck may be an old name
+        self.assertEqual(last, {"pr": "2026-11-03", "deck": "2026-11-01", "Explore": "2026-11-01",
+                                "mcp:context": "2026-11-03"})
+
+    def test_context_counts_every_session_of_its_days_those_in_exclude_repos_too(self):
+        self.patch(w, EXCLUDE_REPOS=["api"])
+        (inventory.SKILLS / "deck").mkdir(parents=True)
+        (inventory.SKILLS / "deck" / "SKILL.md").write_text("---\nname: deck\ndescription: Builds decks\n---\n")
+        start = [(date.today() - timedelta(days=ago)).isoformat() + "T12:00:00Z" for ago in (10, 100)]
+        ledger.LEDGER.write_text(json.dumps({**session(1, used={"command": {"deck": 2}}), "start": start[0]}) + "\n" +
+                                 json.dumps({**session(2, used={"skill": {"deck": 5}}), "start": start[1]}) + "\n")
+        out = quiet(w.show_context, ["30"])
+        deck = next(line.split() for line in out.splitlines() if " deck " in line)
+        self.assertEqual(deck[1:], ["deck", "local", "6", "2", ledger.local_day(start[0])])
+        self.assertIn("0 of 1 unused in the last 30 days.", out)
 
 
 if __name__ == "__main__":

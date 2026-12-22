@@ -1,0 +1,7 @@
+# Skills from other repos. scripts/update.sh clones each repo, links the skills listed
+# here into ~/.claude/skills, and unlinks a skill once its line is gone.
+#
+# One skill per line: the repo's https URL, a space, and the `name:` in that skill's
+# SKILL.md. On any other line, update.sh warns and leaves the external links as they were.
+
+https://github.com/mattpocock/skills writing-for-agents

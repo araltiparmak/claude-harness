@@ -7,11 +7,14 @@ and reviews, with time, cost and tips. Everything stays on this computer.
       prints the headline. --share writes share.html instead: the work, outcomes and time for other readers,
       without costs or the Using Claude sections.
       period: empty for this month, last-month, or a first day YYYY-MM-DD.
-  worklog.py prepare [period]                  prints, as JSON, what /worklog needs: the sessions the rules gave
-                                               no ticket, the period's tickets with their pull request and session
-                                               titles, and the other Jira issues assigned to you and updated
-  worklog.py map SESSION KEY [SESSION KEY...]  saves a ticket for a session the rules gave none
+  worklog.py prepare [period] [--share]        prints what /worklog has to decide: the sessions without a ticket,
+                                               and the tickets and issues they could belong to. With nothing to
+                                               decide, it writes the report at once
+  worklog.py map SESSION KEY [SESSION KEY...]  saves a ticket for a session the rules gave none, or - for none
   worklog.py note KEY TEXT [KEY TEXT...]       saves a one-line outcome for a ticket, shown under its name
+  worklog.py context [DAYS]                    prints every skill, plugin and MCP server that loads into sessions:
+                                               the tokens it adds, how often the sessions of the last DAYS days
+                                               (default 90) used it, and what turns each unused one off
   worklog.py check                             checks the setup: settings, hook, ledger, git, gh and Jira
   worklog.py record                            the SessionEnd hook: adds the session on stdin to the ledger
 
@@ -19,7 +22,7 @@ Settings: ~/.config/worklog.json over the defaults in settings.json; models and 
 describes both. Data: <DEV_DIR>/worklog, with sessions.jsonl (the ledger), jira.json (the issue cache),
 commits.json (the pull requests of your commits), mapped.json (the tickets chosen with map) and notes.json (the
 outcomes). ledger.py reads transcripts, page.py writes the HTML, github.py and jira.py fetch pull requests and
-issues, inventory.py finds what loads into every session.
+issues, inventory.py finds what loads into every session, context.py lays it out for context.
 """
 import json
 import os
@@ -34,6 +37,7 @@ from datetime import date, timedelta
 from operator import ge, gt, lt
 from pathlib import Path
 
+import context
 import github
 import inventory
 import jira
@@ -218,7 +222,8 @@ def in_period(rows, since, until):
 def collect(since, until):
     """Everything the report shows, as plain data. Every session lands in exactly one place: a ticket, code
     reviews, or other work."""
-    rows, excluded = in_period(ledger.refresh(), since, until)
+    recorded = ledger.refresh()
+    rows, excluded = in_period(recorded, since, until)
     if not rows:
         sys.exit(f"no sessions from {since} to {until}")
     prs = {kind: [pr for pr in found if pr["repo"] not in EXCLUDE_REPOS]
@@ -251,7 +256,8 @@ def collect(since, until):
             reviews.add(row)
         else:
             other[repo_of(row)].add(row)
-            unmapped.append(row)
+            if row["id"] not in chosen:
+                unmapped.append(row)
     for pr in prs["opened"]:  # the earlier ones only lent their branches
         if pr["ticket"]:
             t = on(pr["sub"])
@@ -261,9 +267,11 @@ def collect(since, until):
     measured = measures(rows)
     return {"since": since, "until": until, "other": other, "unmapped": unmapped, "prs": prs,
             "reviews": reviews, "sessions": len(rows), "total": sum(cost(r) for r in rows), "excluded": excluded,
+            "guessed": sum((Counter(r.get("guessed")) for r in rows), Counter()),
             "minutes": sum(r.get("active", 0) for r in rows), "timed": sum("active" in r for r in rows),
             "notes": saved(NOTES), "jira": issues,
-            "usage": usage_of(rows), "measures": measured, "tips": tips(measured),
+            "usage": usage_of(rows, context.rows(*uses_of(recent(recorded)))),
+            "measures": measured, "tips": tips(measured),
             "tickets": [t for t in tickets.values() if not is_support(t.key)],
             "support": [t for t in tickets.values() if is_support(t.key)]}
 
@@ -329,8 +337,9 @@ TIPS = [
      "Every reply re-reads the whole context, so a long session gets dearer with each turn. Start a fresh session "
      "for each task (/clear), and point Claude at files and line ranges instead of whole folders."),
     ("cache_hit", lt, 0.85, "Only {:.0%} of the input came from the prompt cache.",
-     "The cache expires after a pause (5 minutes by default), and the next reply pays full price for the whole "
-     "context. Finish a task in one sitting, or start fresh after a long break instead of resuming."),
+     "The cache expires after a pause (an hour on a Claude plan, 5 minutes with an API key), and the next reply "
+     "pays full price for the whole context. Finish a task in one sitting, or start fresh after a long break "
+     "instead of resuming."),
     ("idle", gt, 0.25, "{:.0%} of the cost went to sessions that changed no files and reviewed nothing.",
      "Questions are fine. For exploration, a narrower first prompt (the file, the symptom, what you expect) usually "
      "gets there in fewer turns."),
@@ -374,17 +383,10 @@ DEFAULT_RATES = ledger.MODELS[ledger.PRICING["default_model"]]["prices"]
 KINDS = {"account": "claude.ai skill", "plugin, account": "claude.ai plugin", "mcp, claude.ai": "claude.ai connector"}
 
 
-def kind_name(kind):
-    """An inventory kind as the page names it: skill, plugin, MCP server, or its claude.ai variant."""
-    if kind in KINDS:
-        return KINDS[kind]
-    if kind.startswith("plugin, project "):
-        return "plugin, in " + kind[len("plugin, project "):]
-    if kind.startswith("mcp, local, "):
-        return "MCP server, in " + kind[len("mcp, local, "):]
-    if kind == "plugin":
-        return "plugin"
-    return "MCP server" if kind.startswith("mcp") else "skill"
+def kind_name(item):
+    """What the page calls a context.Row: skill, plugin, MCP server or its claude.ai variant, and its project."""
+    plain = {"plugin": "plugin", "mcp": "MCP server"}.get(item.kind.split(",")[0], "skill")
+    return KINDS.get(item.kind, plain) + (f", in {item.project}" if item.project else "")
 
 
 def loaded_cost(row, tokens):
@@ -401,28 +403,26 @@ def loaded_cost(row, tokens):
     return min(tokens / avg, 1.0) * paid / 1e6
 
 
-def unused_of(rows, uses):
-    """The skills, plugins and MCP servers that load into sessions and that no session of the period used, as
-    {name, kind, tokens, usd}, the most expensive first. usd covers the sessions the item loaded into: all of
-    them, or those in its project for a project plugin or local server; None when the tokens are not known."""
+def unused_of(rows, loads):
+    """What context.py calls unused, as {name, kind, tokens, usd}, the most expensive first. usd covers the period's
+    sessions the item loaded into: all of them, or those in its project for a project plugin or local server; None
+    when the tokens are not known."""
     found = []
-    for name, kind, tokens, _, project, usage_names in inventory.items():
-        if inventory.counts_for(usage_names, uses):
-            continue
+    for item in context.unused(loads):
+        project = Path(item.project).expanduser() if item.project else None
         sessions = [r for r in rows if not project or Path(r["cwd"] or "/").is_relative_to(project)]
-        usd = None if tokens is None else sum(loaded_cost(r, tokens) for r in sessions)
-        found.append({"name": name, "kind": kind_name(kind), "tokens": tokens, "usd": usd})
+        usd = None if item.tokens is None else sum(loaded_cost(r, item.tokens) for r in sessions)
+        found.append({"name": item.name, "kind": kind_name(item), "tokens": item.tokens, "usd": usd})
     return sorted(found, key=lambda u: (u["usd"] is None, -(u["usd"] or 0), -(u["tokens"] or 0), u["name"]))
 
 
-def usage_of(rows):
+def usage_of(rows, loads):
     """What the sessions used, as {kind: {name: [uses, sessions]}} for skills, MCP servers and subagents, cost per
     day per model, the peak context of each session, and what loaded into the sessions unused (unused_of)."""
     installed = {p.name for p in inventory.SKILLS.iterdir() if (p / "SKILL.md").is_file()} \
         if inventory.SKILLS.is_dir() else set()
     found = defaultdict(lambda: defaultdict(lambda: [0, 0]))
     found["daily"] = defaultdict(lambda: defaultdict(float))  # day: {model: cost}
-    names = Counter()  # every use under the names inventory counts it by
     for r in rows:
         used = r.get("used", {})
         for kind, counts in (("skill", skills_of(r, installed)), ("mcp", used.get("mcp", {})),
@@ -430,13 +430,32 @@ def usage_of(rows):
             for item, n in counts.items():
                 found[kind][item][0] += n
                 found[kind][item][1] += 1
-                names["mcp:" + item if kind == "mcp" else item] += n
         for model, usd in models_of(r).items():
             found["daily"][r["day"]][model] += usd
     found["peaks"] = [(r["day"], r["context"]["peak"], r["title"] or r["prompt"][:60])
                       for r in rows if "context" in r]
-    found["unused"] = unused_of(rows, names)
+    found["unused"] = unused_of(rows, loads)
     return found
+
+
+def recent(rows, days=context.UNUSED_DAYS):
+    """The sessions that started in the last days days."""
+    since = (date.today() - timedelta(days=days)).isoformat()
+    return [r for r in rows if ledger.local_day(r["start"]) >= since]
+
+
+def uses_of(rows):
+    """Every use in the sessions under the names inventory counts it by, and the last day of each name: Skill calls
+    and slash commands by name (a renamed skill's old name too), subagents by type, MCP servers as mcp:<server>."""
+    names, last = Counter(), {}
+    for r in rows:
+        day = ledger.local_day(r["start"])
+        for kind in ("skill", "command", "agent", "mcp"):
+            for item, n in r.get("used", {}).get(kind, {}).items():
+                name = "mcp:" + item if kind == "mcp" else item
+                names[name] += n
+                last[name] = max(last.get(name, ""), day)
+    return names, last
 
 
 # ---- commands
@@ -455,9 +474,18 @@ def period(arg):
     return str(first), str(today)
 
 
+def asked(args):
+    """(first day, last day, whether to share), from the arguments report and prepare take."""
+    return *period(next((a for a in args if not a.startswith("--")), "")), "--share" in args
+
+
 def report(args):
-    share = "--share" in args
-    data = collect(*period(next((a for a in args if not a.startswith("--")), "")))
+    since, until, share = asked(args)
+    write(collect(since, until), share)
+
+
+def write(data, share):
+    """Writes the page, prints its headline and opens it."""
     view = page.Page(data, share)
     shown = sum(g["cost"] for g in view.groups.values())
     if abs(shown - data["total"]) > 0.01:  # a session left off the page is a bug
@@ -473,28 +501,51 @@ def report(args):
 
 
 def prepare(args):
-    """What /worklog needs, as JSON: the sessions in Other work to map, each with the Jira issues you had in
-    progress on its day, the period's tickets with their pull request and session titles to write notes from, and
-    the other Jira issues assigned to you and updated in the period, which a session may also be mapped to."""
-    since, until = period(args[0] if args else "")
+    """What /worklog decides on, a line each: the sessions in Other work not decided on before, by day with the Jira
+    issues you had in progress; the period's tickets with the pull request and session titles to write notes from;
+    and the other issues a session may be mapped to: those in progress, and those assigned to you and updated in
+    the period. With no ticket to note and no session to map, it writes the report."""
+    since, until, share = asked(args)
     data = collect(since, until)
     tickets = data["tickets"] + data["support"]
     shown = {w.key for t in tickets for w in t.works}
     assigned = mappable(data["jira"].ask(jira.updated, since, until))
     busy = {d: mappable(data["jira"].ask(jira.in_progress, d)) for d in sorted({r["day"] for r in data["unmapped"]})}
-    print(json.dumps({
-        "sessions": [{"id": r["id"], "date": r["day"], "repo": repo_of(r), "branches": r["branches"],
-                      "title": r["title"], "prompt": r["prompt"], "cost": round(cost(r), 2),
-                      "in_progress": busy[r["day"]]}
-                     for r in data["unmapped"]],
-        "tickets": [{"key": t.key, "summary": t.own.summary, "type": t.own.type, "repos": list(t.repos),
-                     "cost": round(t.cost, 2), "hours": round(t.minutes / 60, 1), "note": data["notes"].get(t.key, ""),
-                     "subtasks": [{"key": w.key, "summary": w.summary} for w in t.subs.values()],
-                     "pull_requests": [pr["title"] for w in t.works for pr in w.prs],
-                     "sessions": list(dict.fromkeys(title for w in t.works for title in w.titles if title))}
-                    for t in tickets],
-        "assigned": {key: issue for key, issue in assigned.items() if key not in shown}},
-        indent=1, ensure_ascii=False))
+    others = {key: issue for issues in (assigned, *busy.values()) for key, issue in issues.items() if key not in shown}
+    if not tickets and not (data["unmapped"] and others):
+        write(data, share)
+        return
+
+    def line(text):
+        print(" ".join(text.split()))  # a first prompt can hold line breaks
+    line("Sessions without a ticket: id, repo, branches, cost, title | first prompt")
+    for day, issues in busy.items():
+        line(day + (f", in progress: {', '.join(issues)}" if issues else ""))
+        for r in data["unmapped"]:
+            if r["day"] == day:
+                line(f"- {r['id'][:8]} {repo_of(r)} {' '.join(r['branches'])} ${cost(r):.2f} "
+                     f"{r['title']} | {r['prompt']}")
+    line("Tickets: key, type, repos, cost, summary")
+    for t in tickets:
+        line(f"{t.key} {t.own.type} {' '.join(t.repos)} ${t.cost:.2f} {t.own.summary}")
+        about = {"note": [data["notes"].get(t.key)], "sub-task": [f"{w.key} {w.summary}" for w in t.subs.values()],
+                 "pull request": [pr["title"] for w in t.works for pr in w.prs],
+                 "session": [title for w in t.works for title in w.titles]}
+        for name, values in about.items():
+            for value in dict.fromkeys(filter(None, values)):
+                line(f"- {name}: {value}")
+    line("Other issues: key, type, summary")
+    for key, issue in others.items():
+        line(f"{key} {issue['type']} {issue['summary']}")
+
+
+def show_context(args):
+    """Prints context.py's table of what loads into sessions, with the uses of every session (exclude_repos too)
+    that started in the last DAYS days."""
+    if len(args) > 1 or (args and not args[0].isdigit()):
+        sys.exit(__doc__)
+    days = int(args[0]) if args else context.UNUSED_DAYS
+    print(context.table(context.rows(*uses_of(recent(ledger.refresh(), days))), days))
 
 
 def mappable(issues):
@@ -515,6 +566,15 @@ def checked(key):
     if not KEY.fullmatch(key.upper()):
         sys.exit(f"{key} does not match jira_prefixes in {FILE}")
     return key.upper()
+
+
+def session_id(start):
+    """The full id of the session prepare showed by its first characters; none or several stop the script."""
+    with ledger.LEDGER.open() as rows:
+        found = [i for i in (json.loads(row)["id"] for row in rows) if i.startswith(start)]
+    if len(found) != 1:
+        sys.exit(f"{len(found)} sessions start with {start}")
+    return found[0]
 
 
 def pairs(args, usage):
@@ -595,9 +655,12 @@ def main():
     elif command == "prepare":
         prepare(args)
     elif command == "map":
-        save(MAPPED, {s: checked(k) for s, k in pairs(args, "map SESSION KEY [SESSION KEY...]")})
+        save(MAPPED, {session_id(s): "" if k == "-" else checked(k)
+                      for s, k in pairs(args, "map SESSION KEY [SESSION KEY...]")})
     elif command == "note":
         save(NOTES, {checked(k): text for k, text in pairs(args, "note KEY TEXT [KEY TEXT...]")})
+    elif command == "context":
+        show_context(args)
     elif command == "check":
         check()
     else:

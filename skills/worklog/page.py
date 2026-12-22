@@ -10,6 +10,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from string import Template
 
+from context import UNUSED_DAYS
 from ledger import BIG_CONTEXT, IDLE, MODELS, SENT, cost, repo_of
 from settings import settings
 
@@ -269,7 +270,10 @@ class Page:
                     else f", from the {d['timed']} of {d['sessions']} sessions that recorded it")
             tiles.append((hours(d["minutes"]), "of active time in Claude Code" + part))
         if not self.share:
-            tiles.append((money(d["total"]), "at API list prices"))
+            guessed = sum(d["guessed"].values())
+            part = (f", {money(guessed)} of it guessed: models.json has no prices for {', '.join(sorted(d['guessed']))}"
+                    if paid(guessed) else "")
+            tiles.append((money(d["total"]), "at API list prices" + part))
         return tiles
 
     def overview(self):
@@ -403,7 +407,7 @@ class Page:
                 ["Sessions compacted", m["compacted"]]]
         top = self.grid(["Date", "Session", "Peak context", "Prompts", "Interrupts", "Failed tools", "Cost"],
                         [[day(r["day"]), (r["title"] or r["prompt"][:80] or "(no title)", "", repo_of(r)),
-                          f"{r['context']['peak'] // 1000}k" if "context" in r else "-",
+                          amount(r["context"]["peak"]) if "context" in r else "-",
                           r.get("prompts", "-"), r.get("interrupts", "-"), r.get("errors", "-"), money(cost(r))]
                          for r in m["top"]])
         intro = ("From your sessions alone, for your own learning; --share leaves this out. Rows recorded before a "
@@ -448,8 +452,9 @@ class Page:
         return groups
 
     def misc(self):
-        """The skills, MCP servers and subagents the sessions used, most used first; then what loaded into every
-        session without being used, with what it cost, the total at the right of the title."""
+        """The skills, MCP servers and subagents the sessions used, most used first; then what loaded into the
+        sessions but was not used in the last UNUSED_DAYS days, with what it cost, the total at the right of the
+        title."""
         usage = self.data["usage"]
         parts = []
         for kind, head in {"skill": "Skill", "mcp": "MCP server", "agent": "Subagent"}.items():
@@ -461,10 +466,9 @@ class Page:
         total = sum(u["usd"] or 0 for u in unused)
         if unused:
             parts += [tag("h3", "Loaded but not used"),
-                      tag("p", f"{plural(len(unused), 'item')} sat in the context of every session without being "
-                               f"used, about {money(total)} in this period. Each reply re-reads them, so this is "
-                               "their share of what the sessions paid for cached context. Remove skills from "
-                               "~/.claude/skills, plugins with /plugin and MCP servers with /mcp.",
+                      tag("p", f"Not used in the last {UNUSED_DAYS} days: {plural(len(unused), 'item')}, about "
+                               f"{money(total)} in this period. Each reply re-reads them, so this is their share of "
+                               "what the sessions paid for cached context. /worklog context says how to turn each off.",
                           class_="intro unused"),
                       self.grid(["Item", "Kind", "Tokens per session", "Cost"],
                                 [[u["name"], u["kind"], "?" if u["tokens"] is None else amount(u["tokens"]),

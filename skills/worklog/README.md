@@ -16,12 +16,18 @@ estimate from message times, so both vary with how a person works, not only with
 - **The work**: sessions sorted into Jira tickets (with sub-tasks), pull requests without a ticket, other work and
   code reviews, each with active time and cost; a one-line outcome per ticket.
 - **Tokens and context**: context sizes, the peak of each session, tokens per model and cost per day.
-- **Misc**: the skills, MCP servers and subagents the sessions used, and what loaded into every session without
-  being used (skills, plugins, MCP servers), with its tokens per session and its estimated cost in the period:
-  its share of each session's average context, times what the session paid to read and write cached context.
+- **Misc**: the skills, MCP servers and subagents the sessions used, and the skills, plugins and MCP servers that
+  load into sessions but were not used in the last 90 days, each with its tokens per session and its estimated
+  cost in the period: its share of each session's average context, times what the session paid to read and write
+  cached context.
 
 `/worklog share` writes `share.html` for other readers (a manager, a review document): the work, outcomes and
 time, with no costs and none of the Using Claude sections. It can also publish it as a private Artifact link.
+
+`/worklog context [days]` prints a table of every skill, plugin and MCP server that loads into a session: the
+tokens it adds, how often the sessions of the last 90 days (or `days`) used it, and the setting or command that turns
+each unused one off. An item added in the last 14 days is marked `new` and does not count as unused, a renamed skill
+counts the uses of its old name, and a plugin's row includes its MCP servers. The Misc list follows the same rules.
 
 ## Setup
 
@@ -72,10 +78,17 @@ has no pull requests or ticket names.
 | `/worklog last-month` | `worklog.py report last-month` | Last month |
 | `/worklog 2026-09-01` | `worklog.py report 2026-09-01` | From that day to today |
 | `/worklog share` | `worklog.py report --share` | The page for other readers |
+| `/worklog context` | `worklog.py context` | What loads into your sessions, and what the last 90 days did not use (`context 30` looks at 30) |
 
 `/worklog` also asks Claude to sort the sessions the rules could not place, and to write the one-line outcome per
-ticket. It sends Claude only the titles and first prompts of those sessions and the titles of your pull requests.
-The shell command reuses what Claude saved before and runs no model.
+ticket. For that it shows Claude:
+
+- each of those sessions: day, repo, branches, cost, title and first prompt
+- each ticket: key, type, repos, cost, summary, sub-tasks and note, and the titles of its pull requests and sessions
+- the other Jira issues you had in progress, or that were assigned to you and updated: key, type and summary
+
+When there is nothing to decide, for example without Jira tickets, it writes the report at once and shows Claude
+only the lines the report prints. The shell command reuses what Claude saved before and runs no model.
 
 ## How a session finds its ticket
 
@@ -87,7 +100,8 @@ The first rule that matches wins:
 3. A pull request that holds the commits you made in that repo while the session ran (`git log`, then `gh`).
 4. A review session (`gh pr review`, `/code-review`) counts for code reviews.
 5. A ticket Claude chose with `/worklog` (saved in `mapped.json`); the page marks these.
-6. Everything else is Other work.
+6. Everything else is Other work. `/worklog` asks Claude about each of these sessions once; remove its line from
+   `mapped.json` to ask again.
 
 A sub-task counts for its parent ticket. Naming the key in the branch, or in your first prompt, is the surest way.
 
@@ -98,7 +112,7 @@ A sub-task counts for its parent ticket. Naming the key in the branch, or in you
 | Cache hit rate | Cache reads over all input tokens | under 85% |
 | Cost past 100k context | Cost of sessions whose largest reply context passed 100k tokens | over 50% |
 | Cost in subagents | Cost of the replies made by subagents | over 30% |
-| Cost in sessions that changed nothing | Sessions with no file edit and no review | over 25% |
+| Cost in sessions that changed nothing | Sessions with no file edit (an edit tool, or a shell command such as `sed -i` or `git commit`) and no review | over 25% |
 | Sessions you interrupted | Sessions with at least one "Request interrupted by user" | over 20% |
 | Sessions compacted | Sessions where the context was compacted | 3 or more |
 
@@ -120,22 +134,23 @@ A session without those figures is priced from its transcript's tokens at the li
 
 | Key | What it is |
 |---|---|
-| `models` | Per model id: the name on the page, its colour (`1` to `3`; a model without one is grey), `prices` in USD per million tokens (input, output, cache read, 5-minute and 1-hour cache write), and `fast` prices for a model that has fast mode. An id that starts with a listed one, such as a dated id, takes its entry |
-| `default_model` | How an unlisted model is priced |
+| `models` | Per model id: the name on the page, its colour (`1` to `3`; a model without one is grey), `prices` in USD per million tokens (input, output, cache read, 5-minute and 1-hour cache write), `fast` prices for a model that has fast mode, and `long` prices for one that charges more when the prompt is `over` that many tokens. An id that starts with a listed one, such as a dated id, takes its entry |
+| `default_model` | How an unlisted model is priced. The page's total then says how much of it is guessed, and for which models |
 
-The list holds Opus 5.5 and Sonnet 5.5, plus Fable 5.2, which some sessions ran on; priced as Opus, a Fable
-session would show about half its cost. When a new model comes out, add its id and prices to `models`.
+The list holds Opus and Sonnet 5.5 and 5.6, Haiku 5.5 and Fable 5.2. When a new model comes out, add its id and
+prices to `models`.
 
 ## Data
 
 Everything stays in `<dev_dir>/worklog` on your computer: `sessions.jsonl` (one row per session, including the
 first 200 characters of your first prompt), `jira.json` (issue names), `commits.json` (the pull requests your
-commits belong to), `mapped.json` and `notes.json` (what Claude saved), and the pages. Nothing is sent anywhere
-unless you run `/worklog share` and publish the link.
+commits belong to), `mapped.json` and `notes.json` (what Claude saved), and the pages. Nothing is sent anywhere but
+what `/worklog` shows Claude (see [Use](#use)), unless you run `/worklog share` and publish the link.
 
 ## Files
 
 `worklog.py` (commands, sorting, measures and tips), `ledger.py` (reads and prices sessions), `page.py` and
 `report.html` (the page), `github.py` and `jira.py` (fetching; each runs on its own), `inventory.py` (the skills,
-plugins and MCP servers that load into a session, and their tokens), `settings.py` and `settings.json`
-(settings), `models.json` (models and prices), `test_worklog.py` (`python3 -m unittest test_worklog`).
+plugins and MCP servers that load into a session, and their tokens), `context.py` (the `context` table, and what
+counts as unused), `settings.py` and `settings.json` (settings), `models.json` (models and prices),
+`test_worklog.py` and `test_context.py` (`python3 -m unittest test_worklog test_context`).

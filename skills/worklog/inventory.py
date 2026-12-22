@@ -1,16 +1,19 @@
 """What loads into every Claude Code session: the skills, plugins and MCP servers, and the tokens each one adds.
 
-Tokens are what an item adds to every session: a skill's name and description (about 4 characters per token), a
-plugin's skills, agents and commands, an MCP server's tool names and instructions as the newest transcript recorded
-them. A skill with disable-model-invocation: true adds nothing and is left out. A server the newest transcript did
-not load (a local one of another project) has no cost (None).
+Tokens are what an item adds to every session, estimated at CHARS characters each: a skill's name and description,
+a plugin's skills, agents, commands and MCP servers, an MCP server's tool names and instructions as the newest
+transcript recorded them. A skill with disable-model-invocation: true adds nothing and is left out. A server the
+newest transcript did not load (a local one of another project) has no cost (None).
 
-worklog.py reads it for the Misc box; the context-report skill next to it reads it for its report.
+worklog.py reads it for the Misc box, and context.py for the table of worklog.py context.
 """
+import functools
 import json
 import re
+import subprocess
 from collections import Counter
 from pathlib import Path
+from typing import NamedTuple, Optional
 
 HOME = Path.home()
 CLAUDE = HOME / ".claude"
@@ -19,6 +22,7 @@ PROJECTS = CLAUDE / "projects"
 SETTINGS = CLAUDE / "settings.json"
 STATE = HOME / ".claude.json"  # MCP servers of the user and local scopes
 PLUGINS = CLAUDE / "plugins"
+CHARS = 3  # characters per token, which gives what /context shows for a skill
 
 
 def front(file):
@@ -45,7 +49,7 @@ def tokens(file):
     if meta.get("disable-model-invocation", "").lower() == "true":
         return 0
     text = meta.get("name", file.parent.name) + meta.get("description", "") + meta.get("when_to_use", "")
-    return -(-len(text) // 4)
+    return -(-len(text) // CHARS)
 
 
 def kind_of(link, roots):
@@ -77,27 +81,26 @@ def plugin_tokens(root):
 
 
 def plugins():
-    """{name: (kind, tokens, id, project path or "")} of the enabled plugins: installed ones (project ones count as
-    enabled in their project) and the ones synced from claude.ai, unless enabledPlugins turns them off."""
+    """(name, kind, tokens, id, project path or "") of each enabled plugin: installed ones (a project one once per
+    project, where it counts as enabled) and the ones synced from claude.ai, unless enabledPlugins turns them off."""
     enabled = load(SETTINGS).get("enabledPlugins", {})
     found = installed_plugins(enabled)
     for root in sorted(p for p in PLUGINS.glob("synced/*/*") if p.is_dir()):
         name = root.name.split("~")[0]
-        if enabled.get(f"{name}@synced", True) and name not in found:
-            found[name] = ("plugin, account", plugin_tokens(root), f"{name}@synced", "")
+        if enabled.get(f"{name}@synced", True) and name not in {p[0] for p in found}:
+            found.append((name, "plugin, account", plugin_tokens(root), f"{name}@synced", ""))
     return found
 
 
 def installed_plugins(enabled):
     """plugins() for the plugins in installed_plugins.json."""
-    found = {}
+    found = []
     for plugin_id, installs in load(PLUGINS / "installed_plugins.json").get("plugins", {}).items():
         for install in installs:
             project = install.get("projectPath")
             if project or enabled.get(plugin_id):
-                where = f"plugin, project {short(project)}" if project else "plugin"
-                found[plugin_id.split("@")[0]] = (where, plugin_tokens(Path(install["installPath"])), plugin_id,
-                                                  project or "")
+                found.append((plugin_id.split("@")[0], "plugin, project" if project else "plugin",
+                              plugin_tokens(Path(install["installPath"])), plugin_id, project or ""))
     return found
 
 
@@ -109,7 +112,7 @@ def servers():
     found = {name: ("user", "") for name in state.get("mcpServers", {})}
     for project, config in state.get("projects", {}).items():
         for name in config.get("mcpServers", {}):
-            found.setdefault(name, (f"local, {short(project)}", project))
+            found.setdefault(name, ("local", project))
     costs = loaded()
     for name in costs:
         found.setdefault(name, ("claude.ai" if name.startswith("claude_ai_") else "other", ""))
@@ -118,16 +121,29 @@ def servers():
 
 def loaded():
     """{server: tokens} of the newest session that loaded MCP servers: its deferred tool names (mcp__<server>__<tool>)
-    and its instructions block. A server shows by name in tools and by title in instructions ("claude.ai Context7"
-    for claude_ai_Context7)."""
+    and its instructions blocks, as the session held them last. A compaction announces every one again, so each
+    counts once. A server shows by name in tools and by title in instructions ("claude.ai Context7" for
+    claude_ai_Context7, "plugin:claude-platform:docs" for plugin_claude-platform_docs)."""
     sessions = sorted(PROJECTS.glob("*/*.jsonl"), key=lambda f: f.stat().st_mtime, reverse=True) \
         if PROJECTS.is_dir() else []
     for file in sessions:
+        held = {}  # (attachment type, tool name or title): (server, characters)
+        for delta in attachments(file):
+            kind = delta.get("type")
+            for name in delta.get("removedNames", []):
+                held.pop((kind, name), None)
+            if kind == "deferred_tools_delta":
+                for name in delta.get("addedNames", []):
+                    if name.startswith("mcp__"):
+                        held[kind, name] = (name.split("__")[1], len(name) + 1)
+            elif kind == "mcp_instructions_delta":
+                for title, block in zip(delta.get("addedNames", []), delta.get("addedBlocks", [])):
+                    held[kind, title] = (re.sub(r"[^\w-]", "_", title), len(block))
         chars = Counter()
-        for added in attachments(file):
-            chars.update(server_chars(added))
+        for server, n in held.values():
+            chars[server] += n
         if chars:
-            return {name: -(-n // 4) for name, n in chars.items()}
+            return {name: -(-n // CHARS) for name, n in chars.items()}
     return {}
 
 
@@ -141,17 +157,22 @@ def attachments(file):
                 continue
 
 
-def server_chars(added):
-    """{server: characters} one attachment adds to the context."""
-    chars = Counter()
-    if added.get("type") == "deferred_tools_delta":
-        for name in added.get("addedNames", []):
-            if name.startswith("mcp__"):
-                chars[name.split("__")[1]] += len(name) + 1
-    elif added.get("type") == "mcp_instructions_delta":
-        for title, block in zip(added.get("addedNames", []), added.get("addedBlocks", [])):
-            chars[re.sub(r"\W", "_", title)] += len(block)
-    return chars
+@functools.lru_cache(maxsize=None)
+def history(file):
+    """(when it was added, the folder names it had) for a SKILL.md: from git, renames followed; outside git or not
+    yet committed, the file's creation time and no names. (None, no names) for a missing file."""
+    try:
+        real = file.resolve(strict=True)
+    except OSError:
+        return None, frozenset()
+    log = subprocess.run(["git", "log", "--follow", "--format=%at", "--name-only", "--", real.name],
+                         cwd=real.parent, capture_output=True, text=True)
+    lines = [x.strip() for x in log.stdout.splitlines() if x.strip()] if log.returncode == 0 else []
+    stamps = [int(x) for x in lines if x.isdigit()]
+    if not stamps:
+        info = real.stat()
+        return getattr(info, "st_birthtime", info.st_mtime), frozenset()
+    return stamps[-1], frozenset(Path(x).parent.name for x in lines if not x.isdigit()) - {""}
 
 
 def short(path):
@@ -166,20 +187,35 @@ def load(file):
         return {}
 
 
+class Item(NamedTuple):
+    """One skill, plugin or MCP server that adds to the context."""
+    name: str
+    kind: str
+    tokens: Optional[int]  # what it adds to every session; None when not measured
+    ref: str  # what removing it names: the skill, the plugin id, the server
+    project: str  # the path of the only project it loads in; "" for every session
+    names: set  # the usage names a use of it is counted under (see items)
+
+
 def items(roots=()):
-    """[name, kind, tokens or None, ref, project path, usage names] per item that adds to the context. ref is what
-    removing it names (the skill, the plugin id, the server); usage names are the names a use of it is counted
-    under: a skill by its name (an account skill also as plugin:name), a plugin's items as plugin:item and its
-    servers as mcp:plugin_<plugin>_..., a server as mcp:<server>. A usage name ending in : or _ is a prefix."""
-    found = []
-    for name, (kind, cost) in skills(roots).items():
+    """An Item per skill, plugin and MCP server that adds to the context. Usage names: a skill by its name and the
+    folder names git saw it under before a rename, unless another skill has that name now (an account skill also
+    as plugin:name), a plugin's items as plugin:item and its servers, which have no Item of their own, as
+    mcp:plugin_<plugin>_..., a server as mcp:<server>. A usage name ending in : or _ is a prefix."""
+    found, installed = [], skills(roots)
+    for name, (kind, cost) in installed.items():
         if cost:
-            found.append([name, kind, cost, name, "", {name} | ({":" + name} if kind == "account" else set())])
-    for name, (kind, cost, plugin_id, project) in plugins().items():
-        found.append([name, kind, cost, plugin_id, project, {name + ":", f"mcp:plugin_{name}_"}])
-    for name, (scope, cost, project) in servers().items():
-        title = "claude.ai " + name[len("claude_ai_"):].replace("_", " ") if scope == "claude.ai" else name
-        found.append([title, f"mcp, {scope}", cost, name, project, {"mcp:" + name}])
+            names = {name} | (history(SKILLS / name / "SKILL.md")[1] - set(installed))
+            found.append(Item(name, kind, cost, name, "", names | ({":" + name} if kind == "account" else set())))
+    others = servers()
+    listed = plugins()
+    for name, kind, cost, plugin_id, project in listed:
+        cost += sum(n or 0 for server, (_, n, _) in others.items() if server.startswith(f"plugin_{name}_"))
+        found.append(Item(name, kind, cost, plugin_id, project, {name + ":", f"mcp:plugin_{name}_"}))
+    for name, (scope, cost, project) in others.items():
+        if not name.startswith(tuple(f"plugin_{p[0]}_" for p in listed)):
+            title = "claude.ai " + name[len("claude_ai_"):].replace("_", " ") if scope == "claude.ai" else name
+            found.append(Item(title, f"mcp, {scope}", cost, name, project, {"mcp:" + name}))
     return found
 
 
