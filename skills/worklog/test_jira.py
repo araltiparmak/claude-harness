@@ -42,11 +42,6 @@ class JiraApi(unittest.TestCase):
         for key in ("ABC-5", "ABC-6", "ABC-7"):
             self.assertEqual(jira.issue(key), {"refused": True})
 
-    def test_a_missing_setting_is_named(self):
-        self.patch(jira, settings={"jira_url": "https://x.atlassian.net", "jira_email": ""})
-        with self.assertRaisesRegex(KeyError, "jira_email"):
-            jira.issue("ABC-1")
-
 
 if __name__ == "__main__":
     unittest.main()

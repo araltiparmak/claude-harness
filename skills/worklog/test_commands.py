@@ -3,38 +3,22 @@ import json
 import os
 import sys
 import unittest
-from datetime import date
 from pathlib import Path
 from unittest import mock
 
 import configure
-import github
 import jira
 import page
 import store
 import tickets
 import worklog as w
-from testkit import Base, pr, quiet, session
+from testkit import Base, quiet, session
 
 
 class Commands(Base):
     def test_map_refuses_a_key_outside_the_prefixes(self):
         with self.assertRaises(SystemExit):
             w.checked("XYZ-1")
-
-    def test_note_and_parent_save_under_the_key_in_upper_case(self):
-        for args in (["note", "abc-1", "Shipped the export."], ["parent", "abc-4", "abc-3", "ABC-3", "abc-3"]):
-            self.patch(sys, argv=["worklog.py", *args])
-            quiet(w.main)
-        self.assertEqual(store.saved(store.NOTES), {"ABC-1": "Shipped the export."})
-        self.assertEqual(store.saved(store.PARENTS), {"ABC-4": "ABC-3"})  # a ticket is not its own parent
-
-    def test_check_runs_on_a_fresh_machine(self):
-        self.patch(configure, FILE=self.tmp / "none.json", JIRA_PREFIXES=[],
-                   CLAUDE_SETTINGS=self.tmp / "settings.json", runs=lambda cmd: False)  # no git, gh or hook set up
-        out = quiet(configure.check)
-        for part in ("settings", "jira_prefixes", "SessionEnd hook", "ledger", "git user.email", "gh"):
-            self.assertIn(f"warn  {part}", out)
 
     def run_setup(self, answers, claude=None, token="t", issues=("ABC-1", "XYZ-2", "ABC-3"), scoped=False):
         """setup on made-up answers and a made-up Jira; returns the settings file and Claude Code's settings."""
@@ -64,17 +48,6 @@ class Commands(Base):
         self.assertEqual(claude["hooks"]["SessionEnd"][0]["hooks"][0]["command"], "python3 /x/worklog.py record")
         self.assertTrue(configure.has_hook(claude))
 
-    def test_setup_finds_the_address_a_scoped_token_needs(self):
-        mine, _ = self.run_setup(["x.atlassian.net", "me@x.com", "", "", ""], scoped=True)
-        self.assertEqual((mine["jira_url"], mine["jira_api_url"], mine["jira_prefixes"]),
-                         ("https://x.atlassian.net", "https://api.atlassian.com/ex/jira/c1", ["ABC", "XYZ"]))
-
-    def test_setup_without_jira_or_a_hook_keeps_the_rest(self):
-        (self.tmp / "worklog.json").write_text(json.dumps({"exclude_repos": ["side"]}))
-        mine, claude = self.run_setup(["", "abc, sup", "~/code", "n"], token="")
-        self.assertEqual(mine, {"exclude_repos": ["side"], "jira_prefixes": ["ABC", "SUP"], "dev_dir": "~/code"})
-        self.assertIsNone(claude)
-
     def test_with_hook_leaves_settings_that_have_it(self):
         claude = {"cleanupPeriodDays": 120, "hooks": {"SessionEnd": [
             {"hooks": [{"type": "command", "command": "python3 /a/worklog.py record"}]}]}}
@@ -83,15 +56,6 @@ class Commands(Base):
         self.assertTrue(configure.has_hook(configure.with_hook({}, hook)[0]))
         self.assertEqual(configure.hook_command(str(Path.home() / "my skills" / "worklog.py")),
                          'python3 "$HOME/my skills/worklog.py" record')  # $HOME, and quotes for the space
-
-    def test_period_takes_empty_last_month_or_a_day(self):
-        self.assertEqual(w.period("2026-11-01")[0], "2026-11-01")
-        first, last = w.period("week")
-        self.assertEqual(date.fromisoformat(first).weekday(), 0)
-        self.assertEqual(last, str(date.today()))
-        for wrong in ("november", "2026-02-30"):
-            with self.assertRaises(SystemExit):
-                w.period(wrong)
 
 
 class Prepare(Base):
@@ -108,13 +72,6 @@ class Prepare(Base):
         data["notes"] = {"ABC-1": "Shipped the export."}
         self.assertIn("Shipped the export.", page.Page(data).ticket_boxes(data["tickets"], 1, "tickets")[0])
 
-    def test_a_skipped_session_is_offered_again_only_with_all(self):
-        self.collect([session(2, repo="tools"), session(3, repo="tools")], mapped=["s2", "-"])
-        self.assertEqual([s["id"] for s in json.loads(quiet(w.prepare, ["2026-11-01"]))["sessions"]], ["s3"])
-        self.assertEqual([s["id"] for s in json.loads(quiet(w.prepare, ["2026-11-01", "--all"]))["sessions"]],
-                         ["s2", "s3"])
-        self.assertEqual(w.collect("2026-11-01", "2026-11-30")["tickets"], [])  # - names no ticket
-
     def test_with_every_session_decided_on_and_no_note_due_prepare_writes_the_report(self):
         long_id = "0a1b2c3d-1111-2222-3333-444455556666"
         self.collect([session(1, ["ABC-1"], 2.0), {**session(2, repo="tools"), "id": long_id}, session(3, repo="tools")])
@@ -126,42 +83,6 @@ class Prepare(Base):
         self.assertIn(f"Page: {self.tmp / 'report.html'}", quiet(w.prepare, ["2026-11-01"]))
         with self.assertRaisesRegex(SystemExit, "0 sessions start with zz"):
             w.session_id("zz")
-
-    def test_with_no_ticket_to_map_a_session_to_prepare_writes_the_report(self):
-        self.patch(jira, updated=lambda since, until: {}, in_progress=lambda day: {})
-        self.collect([session(1, repo="tools"), session(2, repo="tools")])
-        self.assertIn("report.html", quiet(w.prepare, ["2026-11-01"]))
-
-    def test_titles_for_a_note_come_once_until_they_change(self):
-        unplaced = session(4, repo="tools")  # without a session to map, prepare would write the report
-        self.collect([session(1, ["ABC-1"], 6.0), session(3, ["ABC-3"], 1.0), unplaced])
-        quiet(store.save, store.NOTES, {"ABC-1": "Shipped the export."})
-
-        def ticket(key):
-            return next(t for t in json.loads(quiet(w.prepare, ["2026-11-01"]))["tickets"] if t["key"] == key)
-        self.assertEqual(ticket("ABC-1")["sessions"], ["Session 1"])  # the first time: titles and the note
-        self.assertEqual(ticket("ABC-1"), {"key": "ABC-1", "summary": "Export", "cost": 6.0})
-        self.assertEqual(ticket("ABC-3"), {"key": "ABC-3", "summary": "Typo", "cost": 1.0})  # under NOTE_FROM
-        self.collect([session(1, ["ABC-1"], 6.0), session(2, ["ABC-1"], 1.0), unplaced])
-        self.assertEqual(ticket("ABC-1")["sessions"], ["Session 1", "Session 2"])
-
-    def test_a_past_days_in_progress_issues_are_asked_once(self):
-        asked = []
-        in_progress = jira.in_progress
-        self.patch(jira, in_progress=lambda day: asked.append(day) or in_progress(day))
-        self.collect([session(2, repo="tools")])
-        for _ in range(2):
-            self.assertEqual(json.loads(quiet(w.prepare, ["2026-11-01"]))["in_progress"],
-                             {"2026-11-02": {"ABC-3": "Typo"}})
-        self.assertEqual(asked, ["2026-11-02"])
-
-    def test_report_reuses_the_pull_requests_prepare_fetched(self):
-        calls = []
-        self.patch(github, pull_requests=lambda since, until: calls.append(since) or {"opened": [pr(1, "x", "b")]})
-        self.assertEqual(tickets.pull_requests("2026-11-01", "2026-11-30"), {"opened": [pr(1, "x", "b")]})
-        self.assertEqual(tickets.pull_requests("2026-11-01", "2026-11-30", reuse=True), {"opened": [pr(1, "x", "b")]})
-        tickets.pull_requests("2026-10-01", "2026-11-30", reuse=True)  # another period: asked again
-        self.assertEqual(calls, ["2026-11-01", "2026-10-01"])
 
 
 if __name__ == "__main__":

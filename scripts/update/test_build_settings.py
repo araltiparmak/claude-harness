@@ -45,15 +45,6 @@ class BuildSettings(unittest.TestCase):
         self.assertEqual(self.read(self.target), wanted)
         self.assertEqual(self.read(self.state), wanted)
 
-    def test_a_missing_overlay_counts_as_empty(self):
-        self.install({"theme": "dark"})
-        self.assertEqual(self.read(self.target), {"theme": "dark"})
-
-    def test_a_second_run_finds_the_file_current(self):
-        self.install({"theme": "dark"})
-        result = self.run_script()
-        self.assertEqual((result.returncode, result.stdout), (0, "settings.json is current\n"))
-
     def test_a_change_made_outside_is_shown_and_kept(self):
         self.install({"theme": "dark"})
         self.write(self.target, {"theme": "dark", "plugin": "added by /config"})

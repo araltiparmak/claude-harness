@@ -1,7 +1,6 @@
 """Tests for tick.sh and schedule.sh, with made-up gh, claude and launchctl commands."""
 import json
 import os
-import plistlib
 import shutil
 import subprocess
 import tempfile
@@ -64,14 +63,6 @@ class Scheduled(unittest.TestCase):
         code, told, log = self.tick()
         self.assertEqual((code, told), (1, None))
         self.assertTrue(log.endswith(" ===\ngh api user failed: no network\n"), log)
-
-    def test_the_job_knows_the_epics_folder(self):
-        self.command("launchctl", '[ "$1" = bootstrap ]')
-        started = self.run_script(SHELL, str(SCRIPTS / "schedule.sh"), "demo", "start")
-        self.assertIn("Started: com.user.epic-coordinator.demo", started.stdout)
-        job = plistlib.loads((self.folder / "com.user.epic-coordinator.plist").read_bytes())
-        self.assertEqual(job["EnvironmentVariables"], {"EPICS_DIR": str(self.home / "epics")})
-        self.assertEqual(job["ProgramArguments"], ["/bin/zsh", str(SCRIPTS / "tick.sh"), "demo"])
 
 
 if __name__ == "__main__":

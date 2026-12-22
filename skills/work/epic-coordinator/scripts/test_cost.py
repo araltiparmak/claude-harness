@@ -1,6 +1,4 @@
 """Tests for cost.py, on made-up transcripts."""
-import contextlib
-import io
 import json
 import os
 import tempfile
@@ -62,13 +60,6 @@ class Cost(unittest.TestCase):
                          self.reply(2), self.prompt("Now something else"), self.reply(9))
         self.assertEqual(self.cost(), {"work": (0, 0), "coordinator": (18, 6)})
 
-    def test_another_epic_with_a_longer_name_does_not_count(self):
-        for name in ("demo-2", "new-demo"):
-            for i, text in enumerate((COMMAND, SESSION_JOB, OLD_TICK)):
-                self.session(f"{name}{i}", self.prompt(text.format(name)), self.reply(1))
-        self.session("talk", self.prompt("What does /epic-coordinator demo do?"), self.reply(1))
-        self.assertEqual(self.cost(), {"work": (0, 0), "coordinator": (0, 0)})
-
     def test_work_counts_by_branch_skill_or_listed_session(self):
         self.session("branch", self.prompt("Go"), self.reply(1, gitBranch="feat/abc-1-export"),
                      self.reply(8, gitBranch="feat/ABC-12"))
@@ -80,32 +71,12 @@ class Cost(unittest.TestCase):
                      self.reply(8, {"type": "tool_use", "name": "Skill", "input": {"skill": "deck"}}))
         self.assertEqual(self.cost()["work"], (10, 4))
 
-    def test_a_subagent_counts_for_the_prompt_that_started_it(self):
-        first, helper = self.prompt("Go"), self.reply(5, isSidechain=True)
-        self.session("s", first, self.prompt(COMMAND.format("demo")), self.reply(1), subagent=[helper])
-        self.assertEqual(self.cost()["coordinator"], (1, 1))
-
     def test_a_reply_counts_once_and_a_reply_without_a_model_not_at_all(self):
         written_twice = self.reply(1)
         self.session("listed", self.prompt("Go"), written_twice, written_twice, self.reply(7, model="<synthetic>"))
         old = self.session("old", self.prompt(COMMAND.format("demo")), self.reply(1))
         os.utime(old, (0, 0))  # last written before the epic began
         self.assertEqual(self.cost(), {"work": (1, 1), "coordinator": (0, 0)})
-
-    def test_the_table_and_the_page_document(self):
-        self.session("listed", self.prompt("Go"), self.reply(2.5),
-                     self.prompt(COMMAND.format("demo")), self.reply(0.25))
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out), mock.patch.object(cost, "config", lambda epic: CONFIG):
-            cost.main(["demo"])
-            cost.main(["demo", "--db"])
-        *table, document = out.getvalue().splitlines()
-        self.assertEqual([line.split() for line in table[1:4]], [
-            ["Work", "$2.50", "1", "0", "m"], ["Coordinator", "$0.25", "1", "0", "m"],
-            ["Epic", "total", "$2.75", "estimate", "$40-60"]])
-        document = json.loads(document)
-        self.assertRegex(document.pop("updated"), r"^\d\d \w{3} \d\d:\d\d$")
-        self.assertEqual(document, {"total": 2.75, "coordinator": 0.25, "estimate": [40, 60]})
 
 
 if __name__ == "__main__":

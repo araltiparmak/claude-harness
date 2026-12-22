@@ -152,11 +152,8 @@
     "frontend-design@claude-plugins-official": true,
     "cowork-plugin-management@synced": false,
     "design@synced": false,
-    "engineering@synced": false,
-    "productivity@synced": false,
-    "postman@claude-plugins-official": false
+    "productivity@synced": false
   },
-  "autoCompactEnabled": true,
   "switchModelsOnFlag": false,
   "autoMode": {
     "soft_deny": [

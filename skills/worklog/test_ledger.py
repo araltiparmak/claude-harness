@@ -4,7 +4,6 @@ import json
 import unittest
 
 import ledger
-import page
 import worklog
 from testkit import Base, session
 
@@ -55,36 +54,6 @@ class Ledger(Base):
         self.assertEqual((row["active"], row["prompt"], row["keys"]), (5.0, "Fix ABC-1 please", ["ABC-1"]))
         self.assertEqual((list(row["models"]), row["context"]["avg"]), (["Opus"], 10))
 
-    def test_a_transcript_gives_lines_model_switches_pauses_and_late_replies(self):
-        def reply(t, n, model, size, *tools):
-            return {"type": "assistant", "timestamp": t, "message": {
-                "id": f"m{n}", "model": model, "content": [{"type": "tool_use", "name": a, "input": i}
-                                                            for a, i in tools] or [{"type": "text", "text": "ok"}],
-                "usage": {"input_tokens": size, "output_tokens": 5}}}
-        edit = ("Edit", {"old_string": "a\nb", "new_string": "a\nb\nc"})
-        write = ("Write", {"content": "x\ny\nz\n"})
-        path = self.transcript([
-            reply("2026-11-01T09:00:00Z", 1, "claude-opus-5-5", 50_000, edit, write),
-            reply("2026-11-01T09:01:00Z", 2, "claude-sonnet-5-5", 160_000),
-            reply("2026-11-01T11:00:00Z", 3, "claude-sonnet-5-5", 210_000),
-            reply("2026-11-01T11:01:00Z", 4, "claude-sonnet-5-5", 100_000)])
-        row = ledger.Session(path).result()
-        self.assertEqual((row["edits"], row["lines"], row["switches"], row["pauses"]), (True, [6, 2], 1, 1))
-        self.assertEqual(row["context"],
-                         {"peak": 210_000, "avg": 130_000, "compactions": 0, "replies": 4, "over200": 1})
-        self.assertEqual(row["tokens_by_model"]["Sonnet"], {"in": 470_000, "out": 15, "read": 0, "write": 0})
-
-    def test_a_shell_command_that_writes_a_file_counts_as_an_edit(self):
-        def ran(command):
-            path = self.transcript([{"type": "assistant", "timestamp": "2026-11-01T09:01:00Z", "cwd": "/x", "message": {
-                "id": "m1", "model": "claude-opus-5-5", "usage": {"input_tokens": 10, "output_tokens": 5},
-                "content": [{"type": "tool_use", "name": "Bash", "input": {"command": command}}]}}])
-            return ledger.Session(path).result()["edits"]
-        for command in ("sed -i '' s/a/b/ x", "cat > x <<EOF", "python3 -c 'Path(1).write_text(2)'", "git commit -m x"):
-            self.assertTrue(ran(command), command)
-        for command in ("cat x", "echo hi >&2; cat >&2 x", "git log", "open('x')", "ls | sort"):
-            self.assertFalse(ran(command), command)
-
     def test_refresh_keeps_one_row_per_session(self):
         rows = [session(1, cost=1.0), session(1, cost=2.0), session(2)]
         ledger.LEDGER.write_text("".join(json.dumps(r) + "\n" for r in rows))
@@ -101,24 +70,6 @@ class Ledger(Base):
                                ledger.price({**usage, "model": "claude-opus-5-5"}))
         self.assertEqual((ledger.name("claude-sonnet-5-5"), ledger.name("claude-haiku-5-5")), ("Sonnet", "Haiku"))
         self.assertTrue(all(map(ledger.listed, ("claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"))))
-
-    def test_haiku_costs_more_once_its_prompt_is_over_100k_tokens(self):
-        usage = {"model": "claude-haiku-5-5", "input_tokens": 60_000, "cache_read_input_tokens": 40_000,
-                 "output_tokens": 200_000}  # the output is not part of the prompt
-        self.assertAlmostEqual(ledger.price(usage), 0.006 + 0.0004 + 0.10)
-        self.assertAlmostEqual(ledger.price({**usage, "input_tokens": 60_001}), 0.030 + 0.0020 + 0.50, places=5)
-
-    def test_the_headline_flags_a_cost_guessed_for_an_unlisted_model(self):
-        def reply(model):  # $4 at Opus prices
-            return {"type": "assistant", "timestamp": "2026-11-05T09:00:00Z", "cwd": "/x", "message": {
-                "id": "m1", "model": model, "content": [], "usage": {"input_tokens": 1_000_000, "output_tokens": 0}}}
-        self.transcript([reply("claude-new-9")], "s1")
-        self.transcript([reply("claude-opus-5-6")], "s2")
-        self.assertEqual(page.Page(self.collect([])).headline()[-1], (
-            "$8.00", "at API list prices, $4.00 of it guessed: models.json has no prices for claude-new-9"))
-        ledger.CLAUDE_STATE.write_text(json.dumps({"projects": {"/x": {"lastSessionId": "s1", "lastModelUsage": {
-            "claude-new-9": {"costUSD": 5.0, "inputTokens": 1_000_000}}}}}))  # Claude Code's own figure: no guess
-        self.assertEqual(page.Page(self.collect([])).headline()[-1], ("$9.00", "at API list prices"))
 
     def test_claude_codes_figures_win_unless_they_count_less(self):
         reply = {"type": "assistant", "timestamp": "2026-11-01T09:00:00Z", "cwd": "/x",

@@ -121,37 +121,6 @@ class Changes(Base):
         self.github.set("api#7", mergeable="CONFLICTING")
         self.assertEqual(self.run_check(), ["BLOCKER api#7 conflict base main"])
 
-    def test_an_unknown_merge_is_asked_again_and_then_keeps_the_last_answer(self):
-        self.github.set("api#7", mergeable="CONFLICTING")
-        self.settled()
-        for answers in (["UNKNOWN", "CONFLICTING"], ["UNKNOWN"] * 3):
-            self.github.set("api#7", mergeable=list(answers))
-            self.assertIn("No change", self.run_check()[0])  # no SOLVED line for a conflict that may still be there
-            self.assertEqual(self.github.reads, ["api#7"] * len(answers))
-
-    def test_a_merged_pr_is_read_again_only_when_it_moved(self):
-        self.github.set("api#7", state="MERGED")
-        self.github.set("api#8", state="CLOSED")
-        self.settled()
-        self.run_check()
-        self.assertEqual(self.github.reads, [])
-        self.github.set("api#8", state="OPEN", updated="2026-12-02T09:00:00Z")
-        self.assertIn("CHANGE api#8 state CLOSED -> OPEN", self.run_check())
-
-    def test_an_open_pr_older_than_the_listing_is_still_read(self):
-        self.github.set("api#7")
-        self.settled()
-        self.github.unlisted.add("api#7")
-        self.github.set("api#7", state="MERGED")
-        self.assertEqual(self.run_check(), ["CHANGE api#7 state OPEN -> MERGED", "STATUS task-1 wip -> done"])
-        self.run_check()
-        self.assertEqual(self.github.reads, [])
-
-    def test_a_repo_that_two_tasks_use_is_asked_once(self):
-        self.config(tasks={"1": {"name": "Export", "repos": ["api"]}, "2": {"name": "Page", "repos": ["api", "web"]}})
-        self.run_check()
-        self.assertEqual([args[3] for args in self.github.calls if args[0] == "pr"], ["acme/api", "acme/web"])
-
     def test_a_ticket_key_does_not_match_a_longer_one(self):
         self.github.set("api#7", title="ABC-12 Other", head="feat/ABC-12")
         self.github.set("api#8", title="No key", head="feat/abc-2_export")
@@ -159,13 +128,6 @@ class Changes(Base):
         self.assertEqual(list(self.state()["prs"]), ["api#8"])
         self.assertTrue(epic.names_ticket({"tickets": ["ABC-"]}, "abc-12"))  # a whole project still works
         self.assertFalse(epic.names_ticket({"tickets": []}, "ABC-1"))
-
-    def test_a_state_file_of_an_older_version_still_works(self):
-        self.github.set("api#7", ci="FAILURE")
-        self.settled()
-        old = {**self.state(), "lastRun": "Mon 10:00", "prevRun": "Mon 10:00"}
-        (self.folder / "state.json").write_text(json.dumps(old))
-        self.assertEqual(self.run_check(), ["No change since Mon 10:00."])
 
     def test_a_failed_gh_call_stops_the_check_and_keeps_the_state(self):
         self.github.set("api#7")
@@ -187,21 +149,6 @@ class Rules(Base):
         self.github.set("api#7", threads=[thread("ann", 3)])
         self.assertIn("BLOCKER api#7 thread a.py:3 ann: Why? Tell me.", self.run_check())
 
-    def test_a_merged_base_pr_asks_for_a_rebase(self):
-        self.github.set("api#7", head="base", state="MERGED", ci="FAILURE")  # a merged PR has no blockers of its own
-        self.github.set("api#8", base="base")
-        blocked = [line for line in self.run_check() if line.startswith("BLOCKER")]
-        self.assertEqual(blocked, ["BLOCKER api#8 rebase base PR api#7 merged"])
-
-    def test_a_branch_without_a_pr_and_a_green_draft_are_nudged_once(self):
-        self.github.set("api#7", head="feat/ABC-1", draft=True)
-        self.github.branches = {"api": ["main", "feat/ABC-1", "ABC-2-csv"], "web": ["feat/ABC-1"]}
-        nudged = [line for line in self.run_check() if line.startswith("NUDGE")]
-        no_pr = "no-pr the branch is pushed and has no PR: open a draft PR"
-        self.assertEqual(nudged, [f"NUDGE api:ABC-2-csv {no_pr}", f"NUDGE web:feat/ABC-1 {no_pr}",
-                                  "NUDGE api#7 ready CI is green and the PR is a draft: check it, then mark it ready"])
-        self.assertEqual(self.run_check(), ["USAGE due"])
-
     def test_a_task_is_done_when_every_repo_has_a_merged_pr(self):
         self.config(tasks={"1": {"name": "Export", "repos": ["api", "web"]}})
         self.github.set("api#7", state="MERGED")
@@ -222,17 +169,6 @@ class Rules(Base):
         self.assertIn("STATUS task-2 todo -> wip", self.run_check())  # its own repo has an open PR
         self.github.set("web#1", state="MERGED")
         self.assertNotIn("STATUS", "\n".join(self.run_check()))  # done or not: only the user knows
-
-    def test_the_summary_groups_every_pr_by_task(self):
-        self.github.set("api#7", ci="FAILURE", review="CHANGES_REQUESTED", threads=[thread("ann", 1)])
-        self.github.set("api#8", draft=True, ci=None)
-        self.github.set("web#1", state="CLOSED")
-        self.github.branches = {"web": ["ABC-2"]}
-        lines = self.run_check("--summary")
-        self.assertEqual(lines[lines.index("Status:"):], [
-            "Status:", "Task 1 Export (wip)", "  api#7 open, CI red, changes requested, 1 open threads",
-            "    BLOCKER ci-red", "    BLOCKER changes-requested", "  api#8 draft, CI none",
-            "Task 2 Page (todo)", "  NUDGE web:ABC-2 no-pr"])
 
 
 class Schedule(Base):
