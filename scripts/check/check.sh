@@ -68,7 +68,7 @@ import sys
 import unicodedata
 from pathlib import Path
 
-roots = ["skills", "README.md", "CLAUDE.md", "TOKEN-EFFICIENCY.md", "external-skills.txt", "claude", "scripts", ".github"]
+roots = ["skills", "README.md", "CLAUDE.md", "TOKEN-EFFICIENCY.md", "claude", "scripts", ".github"]
 skip_dirs = {"icons", "node_modules", ".git", "__pycache__"}
 hits = []
 for root in roots:

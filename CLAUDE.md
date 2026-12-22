@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-This repo holds a Claude Code setup: general-purpose skills (`skills/<group>/<name>/`), settings and global instructions (`claude/`), and `scripts/update/update.sh`, which installs all of it into `~/.claude`. The repo is public. Anything tied to private projects, accounts or data goes in an optional second skills repo instead (`PRIVATE_DIR`, see the README): skills in its `skills/`, settings in its `claude/settings.json` overlay. Third-party skills are not copied here: `update.sh` links the ones listed in `external-skills.txt`.
+This repo holds a Claude Code setup: general-purpose skills (`skills/<group>/<name>/`), settings and global instructions (`claude/`), and `scripts/update/update.sh`, which installs all of it into `~/.claude`. The repo is public. Anything tied to private projects, accounts or data goes in a separate private repo with its own install script. `update.sh` touches only this repo's skills and settings.
 
 ## Language
 
@@ -20,7 +20,7 @@ Related skills share a group folder, such as `show/` or `dev/`. A folder with a 
 
 ## Settings
 
-Change settings in `claude/settings.json` (or the private overlay), then run `scripts/update/update.sh`. Never edit `~/.claude/settings.json` directly: it is generated, and when the live file has drifted from what `update.sh` last wrote, the script prints the diff and leaves the file alone. When that happens, move the change into the repo, then re-run. `model`, `effortLevel` and `modelSettings` never count as drift; the repo's values come back on each run. Write paths as `$HOME/...`, never `/Users/...`.
+Change settings in `claude/settings.json`, then run `scripts/update/update.sh`. It puts this repo's entries into `~/.claude/settings.json` and leaves every other entry there alone, so another repo can install its own with the same `build-settings.py`. When one of this repo's entries was changed in the live file, the script names it and writes nothing: move the change into the repo, then re-run. `model`, `effortLevel` and `modelSettings` never stop it; the repo's values come back on each run. Write paths as `$HOME/...`, never `/Users/...`.
 
 Global instructions live in `claude/CLAUDE.md`; `~/.claude/CLAUDE.md` is a link to it, so an edit to either one changes the repo file.
 
@@ -30,4 +30,4 @@ Global instructions live in `claude/CLAUDE.md`; `~/.claude/CLAUDE.md` is a link 
 2. Run `scripts/check/check.sh`; CI runs the same script.
 3. Run `scripts/update/update.sh` so `~/.claude` matches.
 
-To take a skill from another repo, or drop one, edit `external-skills.txt`; plugins are listed in the README. Before adding a plugin, MCP server or skill, read `TOKEN-EFFICIENCY.md`: whatever loads at session start costs tokens on every turn.
+Plugins are listed in the README. Before adding a plugin, MCP server or skill, read `TOKEN-EFFICIENCY.md`: whatever loads at session start costs tokens on every turn.

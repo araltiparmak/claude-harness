@@ -2,40 +2,31 @@
 
 [![check](https://github.com/araltiparmak/claude-harness/actions/workflows/check.yml/badge.svg)](https://github.com/araltiparmak/claude-harness/actions/workflows/check.yml)
 
-A Claude Code setup as code: a set of skills, settings and global instructions, and one script that installs and updates all of it, along with skills from elsewhere.
+A Claude Code setup as code: a set of skills, settings and global instructions, and one script that installs and updates all of it.
 
 ## How it fits together
 
 ```mermaid
 flowchart LR
   H["claude-harness<br/>(this repo, public)"]
-  P["optional second<br/>skills repo"]
-  S["repos listed in<br/>external-skills.txt"]
   U(["scripts/update/update.sh"])
   C["~/.claude<br/>skills/ · settings.json · CLAUDE.md"]
   H --> U
-  P --> U
-  S --> U
   U --> C
   classDef repo fill:#dbeafe,stroke:#2563eb,stroke-width:2px,color:#1e3a8a
-  classDef private fill:#ede9fe,stroke:#7c3aed,stroke-width:2px,color:#4c1d95
-  classDef external fill:#fef3c7,stroke:#d97706,stroke-width:2px,color:#78350f
   classDef script fill:#dcfce7,stroke:#16a34a,stroke-width:2px,color:#14532d
   classDef target fill:#ffe4e6,stroke:#e11d48,stroke-width:2px,color:#881337
   class H repo
-  class P private
-  class S external
   class U script
   class C target
   linkStyle default stroke:#64748b,stroke-width:2px
 ```
 
-`update.sh` pulls this repo and the optional second one, then:
+`update.sh` pulls this repo, then:
 
-- **Skills:** symlinks every skill into `~/.claude/skills/`, so a pull is all an update needs.
-- **Settings:** builds `~/.claude/settings.json` from [`claude/settings.json`](claude/settings.json) plus an optional overlay from the second repo, so private values stay out of this one. If Claude Code or you changed the live file since the last run, the script prints the difference and leaves the file alone, so no setting is lost silently. The model and effort level are the exception: `/model` and `/effort` write them during normal use, so the next run puts back the repo's model and the model's default effort.
+- **Skills:** symlinks every skill into `~/.claude/skills/`, so a pull is all an update needs. Skills from anywhere else are left alone.
+- **Settings:** puts the entries of [`claude/settings.json`](claude/settings.json) into `~/.claude/settings.json` and leaves every other entry there alone. If one of its own entries was changed in the live file since the last run, the script names it and writes nothing, so no setting is lost silently. The model is the exception: `/model` writes it during normal use, so the next run puts back the repo's model.
 - **Global instructions:** links `~/.claude/CLAUDE.md` to [`claude/CLAUDE.md`](claude/CLAUDE.md).
-- **Skills from other repos:** [`external-skills.txt`](external-skills.txt) lists one skill per line: the repo's URL, a space, and the skill's name. The script clones each repo into `~/.cache/claude-harness/repos`, pulls it on later runs, and links the listed skills. Delete a line and the next run unlinks that skill; once no line names a repo, its clone is deleted too. A line of any other shape makes the script warn and leave the external links as they were.
 
 [`TOKEN-EFFICIENCY.md`](TOKEN-EFFICIENCY.md) records how plugins, MCP servers, skills and habits are kept cheap in tokens.
 
@@ -102,9 +93,7 @@ claude-harness/scripts/update/update.sh
 npm i -g ccstatusline   # the status line command in claude/settings.json
 ```
 
-Plugins are installed by hand: `claude plugin install frontend-design@claude-plugins-official`, and a plugin only one project uses with `--scope project` from that project's folder. An optional one, such as `claude plugin install design@anthropic-plugin-directory`, needs its `enabledPlugins` line in the private overlay, or `update.sh` reports it as a change outside the repo. A plugin from another marketplace declares that marketplace in the project too, so it stays out of the global settings. For Cloudflare: `claude plugin marketplace add cloudflare/skills --scope project`, then `claude plugin install cloudflare@cloudflare --scope project`. Leave Matt Pocock's `mattpocock-skills` plugin uninstalled; `external-skills.txt` already links his skills, and the plugin would load them twice.
-
-A second skills repo is optional: point `PRIVATE_DIR` at a checkout (default `~/dev/private-skills`), and set `PRIVATE_URL` to clone it when the folder is missing. Without either, the second repo is skipped; this repo and the skills in `external-skills.txt` are still installed.
+Plugins are installed by hand: `claude plugin install frontend-design@claude-plugins-official`, and a plugin only one project uses with `--scope project` from that project's folder. A plugin from another marketplace declares that marketplace in the project too, so it stays out of the global settings. For Cloudflare: `claude plugin marketplace add cloudflare/skills --scope project`, then `claude plugin install cloudflare@cloudflare --scope project`.
 
 To leave skills off a machine, set `SKIP_SKILLS` to group or skill names separated by spaces, for example `export SKIP_SKILLS="dev mindmap"` in `~/.zshrc`. `update.sh` then links none of them, removes their old links, and prints a `skipped` line for each.
 

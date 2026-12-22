@@ -5,7 +5,7 @@ a plugin's skills, agents, commands and MCP servers, an MCP server's tool names 
 transcript recorded them. A skill with disable-model-invocation: true adds nothing and is left out. A server the
 newest transcript did not load (a local one of another project) has no cost (None).
 
-Kinds: a skill is "own", "private" or "external" (by the roots items() is given), "local" or "account"; a plugin
+Kinds: a skill is "own" or "external" (by the roots items() is given), "local" or "account"; a plugin
 is "plugin", "plugin, project" or "plugin, account"; an MCP server is "mcp, user", "mcp, local", "mcp, claude.ai"
 or "mcp, other". A project plugin and a local server name their folder in Item.project.
 

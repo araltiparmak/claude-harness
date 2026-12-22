@@ -6,7 +6,6 @@ last NEW_DAYS days is marked new: too young to judge, so it does not count as un
 server loads only in its project's sessions, so the total names it per project. Under the table is what turns each
 unused item off, by where it goes. The report's Misc box lists the same unused items.
 """
-import os
 import time
 from collections import Counter
 from datetime import datetime
@@ -16,15 +15,14 @@ from typing import NamedTuple, Optional
 import inventory
 
 MINE = Path(__file__).resolve().parents[2]  # the repo that holds this skill
-PRIVATE = Path(os.environ.get("PRIVATE_DIR", inventory.HOME / "dev" / "private-skills")).expanduser().resolve()
-ROOTS = ((MINE, "own"), (PRIVATE, "private"))
+ROOTS = ((MINE, "own"),)
 NEW_DAYS = 14
 UNUSED_DAYS = 90  # an item that no session of these days used is unused
 
 # What turns an item of each kind off: where it goes (a key of your user settings, or where to run it), and what.
 SKILL, PLUGIN = ("skillOverrides", '"{name}": "off"'), ("enabledPlugins", '"{ref}": false')
 OFF = {
-    "own": SKILL, "private": SKILL, "external": SKILL, "local": SKILL,
+    "own": SKILL, "external": SKILL, "local": SKILL,
     "account": ("skillOverrides", '"anthropic-skills:{name}": "off"'),  # a built-in skill can share the short name
     "plugin": PLUGIN, "plugin, account": PLUGIN,
     "plugin, project": ("run in {project}", "claude plugin disable {ref} --scope project"),
@@ -53,7 +51,7 @@ def added(kind, ref):
     """When an item was added (seconds since the epoch), or None when unknown: a skill by the commit that first
     added its SKILL.md (renames followed), else by the file's creation time; a plugin by its install time. claude.ai
     rewrites synced skills and plugins on every sync, and MCP servers record no date, so those have none."""
-    if kind in ("own", "private", "external", "local"):
+    if kind in ("own", "external", "local"):
         return inventory.history(inventory.SKILLS / ref / "SKILL.md")[0]
     if kind in ("plugin", "plugin, project"):
         installs = inventory.load(inventory.PLUGINS / "installed_plugins.json").get("plugins", {}).get(ref, [])

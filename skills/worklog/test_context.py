@@ -39,14 +39,14 @@ class Context(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         tmp = Path(folder.name).resolve()  # macOS: /var is a link to /private/var
-        claude, mine, private, cache = tmp / ".claude", tmp / "harness", tmp / "private", tmp / "cache"
+        claude, mine, other = tmp / ".claude", tmp / "harness", tmp / "other"
         self.patch(inventory, SKILLS=claude / "skills", PROJECTS=claude / "projects", SETTINGS=claude / "settings.json",
                    STATE=tmp / ".claude.json", PLUGINS=claude / "plugins")
-        self.patch(context, ROOTS=((mine, "own"), (private, "private")))
+        self.patch(context, ROOTS=((mine, "own"),))
         links = claude / "skills"
         links.mkdir(parents=True)
-        for source in (skill(mine / "skills" / "deck", "x" * 400), skill(private / "skills" / "coach", "x" * 40),
-                       skill(cache / "repo" / "pr", "x" * 30), skill(mine / "skills" / "worklog", "x" * 400, typed=True)):
+        for source in (skill(mine / "skills" / "deck", "x" * 400), skill(other / "skills" / "coach", "x" * 40),
+                       skill(other / "skills" / "pr", "x" * 30), skill(mine / "skills" / "worklog", "x" * 400, typed=True)):
             (links / source.name).symlink_to(source)
         skill(links / "notes", "x" * 20)  # a real folder
         skill(links / "synced" / "org" / "pdf", "x" * 100)
@@ -90,7 +90,7 @@ class Context(unittest.TestCase):
     def test_every_item_with_its_kind_cost_and_uses_unused_first(self):
         found = {r.name: [r.kind, r.tokens, r.uses, r.last] for r in context.rows(*self.uses)}
         self.assertEqual(found, {
-            "deck": ["own", 135, 0, ""], "coach": ["private", 15, 0, ""], "notes": ["local", 9, 0, ""],
+            "deck": ["own", 135, 0, ""], "coach": ["external", 15, 0, ""], "notes": ["local", 9, 0, ""],
             "cloudflare": ["plugin, project", 69, 0, ""], "productivity": ["plugin, account", 29, 0, ""],
             "playwright": ["mcp, local", None, 0, ""],
             "pr": ["external", 11, 2, self.day], "pdf": ["account", 35, 1, self.day],

@@ -15,77 +15,64 @@ class BuildSettings(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.dir = Path(tmp.name)
-        self.base, self.overlay = self.dir / "base.json", self.dir / "overlay.json"
-        self.target, self.state = self.dir / "settings.json", self.dir / ".harness" / "settings.last.json"
+        self.target = self.dir / "settings.json"
 
-    def run_script(self, force=False):
-        env = {k: v for k, v in os.environ.items() if k != "HARNESS_FORCE"}
-        if force:
-            env["HARNESS_FORCE"] = "1"
-        args = [sys.executable, str(SCRIPT), self.base, self.overlay, self.target, self.state]
+    def install(self, settings, repo="a", force=False):
+        """One run for a repo with these settings."""
+        source = self.dir / f"{repo}.json"
+        source.write_text(json.dumps(settings))
+        env = {**os.environ, "HARNESS_FORCE": "1" if force else ""}
+        args = [sys.executable, str(SCRIPT), source, self.target, self.dir / ".harness" / f"{repo}.last.json"]
         return subprocess.run(args, capture_output=True, text=True, env=env)
 
-    def write(self, path, data):
-        path.write_text(json.dumps(data))
+    def live(self, data=None):
+        if data is not None:
+            self.target.write_text(json.dumps(data))
+        return json.loads(self.target.read_text())
 
-    def read(self, path):
-        return json.loads(path.read_text())
+    def test_two_repos_share_the_file_and_each_takes_out_only_its_own_entries(self):
+        a = {"env": {"A": "1", "OLD": "1"}, "allow": ["x", "old"], "gone": True, "hooks": {"Stop": ["h"]}}
+        b = {"env": {"B": "2"}, "allow": ["y"], "theme": "dark"}
+        self.assertEqual([self.install(a).returncode, self.install(b, "b").returncode], [0, 0])
+        self.assertEqual(self.install({"env": {"A": "3"}, "allow": ["x"]}).stdout, "wrote settings.json\n")
+        both = {"env": {"A": "3", "B": "2"}, "allow": ["x", "y"], "theme": "dark"}
+        self.assertEqual(self.live(), both)
+        self.assertEqual(self.install(b, "b").returncode, 0)
+        self.assertEqual({**self.live(), "allow": sorted(self.live()["allow"])}, both)
 
-    def install(self, base):
-        """A first run that writes base, as on a fresh machine."""
-        self.write(self.base, base)
-        self.assertEqual(self.run_script().returncode, 0)
+    def test_an_entry_added_outside_stays(self):
+        self.install({"plugins": {"a": True}})
+        self.live({"plugins": {"a": True, "b": True}, "theme": "light"})
+        self.assertEqual(self.install({"plugins": {"a": False}}).returncode, 0)
+        self.assertEqual(self.live(), {"plugins": {"a": False, "b": True}, "theme": "light"})
 
-    def test_objects_merge_key_by_key_lists_concatenate_and_the_overlay_wins_otherwise(self):
-        self.write(self.base, {"env": {"A": "1", "B": "2"}, "allow": ["x", "y"], "theme": "dark", "keep": True})
-        self.write(self.overlay, {"env": {"B": "3", "C": "4"}, "allow": ["y", "z"], "theme": "light"})
-        result = self.run_script()
-        self.assertEqual((result.returncode, result.stdout), (0, "wrote settings.json\n"))
-        wanted = {"env": {"A": "1", "B": "3", "C": "4"}, "allow": ["x", "y", "z"], "theme": "light", "keep": True}
-        self.assertEqual(self.read(self.target), wanted)
-        self.assertEqual(self.read(self.state), wanted)
-
-    def test_a_change_made_outside_is_shown_and_kept(self):
-        self.install({"theme": "dark"})
-        self.write(self.target, {"theme": "dark", "plugin": "added by /config"})
-        result = self.run_script()
+    def test_a_change_to_an_entry_of_the_repo_is_shown_and_kept_until_the_repo_has_it(self):
+        self.install({"theme": "dark", "deny": ["x", "y"]})
+        self.live({"theme": "light", "deny": ["x"]})
+        result = self.install({"theme": "dark", "deny": ["x", "y"]})
         self.assertEqual(result.returncode, 3)
-        self.assertIn('+  "plugin": "added by /config"', result.stderr)
-        self.assertEqual(self.read(self.target), {"theme": "dark", "plugin": "added by /config"})
+        self.assertIn('  theme: live "light", repo "dark"\n  deny: gone, repo has "y"\n', result.stderr)
+        self.assertEqual(self.live(), {"theme": "light", "deny": ["x"]})
+        self.assertEqual(self.install({"theme": "light", "deny": ["x"]}).returncode, 0)
 
-    def test_a_live_file_the_harness_never_wrote_is_kept(self):
-        self.write(self.base, {"theme": "dark"})
-        self.write(self.target, {"theme": "light"})
-        self.assertEqual(self.run_script().returncode, 3)
-        self.assertEqual(self.read(self.target), {"theme": "light"})
-        self.assertFalse(self.state.exists())
+    def test_a_different_value_in_a_file_never_installed_to_is_kept(self):
+        self.live({"theme": "light"})
+        self.assertEqual(self.install({"theme": "dark"}).returncode, 3)
+        self.assertEqual(self.live(), {"theme": "light"})
 
-    def test_model_and_effort_changes_are_not_drift_and_the_repo_values_come_back(self):
-        self.install({"model": "opus", "effortLevel": "high", "theme": "dark"})
-        self.write(self.target, {"model": "sonnet", "effortLevel": "low", "theme": "dark"})
-        result = self.run_script()
-        self.assertEqual((result.returncode, result.stdout), (0, "wrote settings.json\n"))
-        self.assertEqual(self.read(self.target), {"model": "opus", "effortLevel": "high", "theme": "dark"})
-
-    def test_a_change_moved_into_the_repo_is_no_longer_drift_after_an_effort_change_too(self):
-        self.install({"effortLevel": "high", "theme": "dark"})
-        live = {"effortLevel": "low", "theme": "dark", "plugin": "added by /config"}
-        self.write(self.target, live)
-        self.assertEqual(self.run_script().returncode, 3)
-        repo = {**live, "effortLevel": "high"}
-        self.write(self.base, repo)
-        result = self.run_script()
-        self.assertEqual((result.returncode, result.stdout), (0, "wrote settings.json\n"))
-        self.assertEqual(self.read(self.target), repo)
+    def test_model_and_effort_changes_do_not_stop_it_and_the_repo_values_come_back(self):
+        self.install({"model": "opus"})
+        self.live({"model": "sonnet", "modelSettings": {"m": {"effortLevel": "low"}}})
+        self.assertEqual(self.install({"model": "opus"}).returncode, 0)
+        self.assertEqual(self.live(), {"model": "opus", "modelSettings": {"m": {"effortLevel": "low"}}})
 
     def test_harness_force_overwrites_and_backs_up_the_old_file(self):
         self.install({"theme": "dark"})
-        self.write(self.target, {"theme": "light"})
-        result = self.run_script(force=True)
-        self.assertEqual(result.returncode, 0)
-        self.assertEqual(self.read(self.target), {"theme": "dark"})
+        self.live({"theme": "light"})
+        self.assertEqual(self.install({"theme": "dark"}, force=True).returncode, 0)
+        self.assertEqual(self.live(), {"theme": "dark"})
         backups = list(self.dir.glob("settings.json.harness-backup-*"))
-        self.assertEqual([self.read(b) for b in backups], [{"theme": "light"}])
+        self.assertEqual([json.loads(b.read_text()) for b in backups], [{"theme": "light"}])
 
 
 if __name__ == "__main__":

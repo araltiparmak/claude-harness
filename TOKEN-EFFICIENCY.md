@@ -29,13 +29,13 @@ Less is more: a requirement you drop or a line you delete costs nothing now and 
 
 Load a thing only where it is used: not installed is cheapest, then installed for one project (`--scope project` or `local`), then for the user, which every session pays for.
 
-- **Run `/worklog context` and remove what it lists as unused** (high): its last lines give the setting or command that turns off each item. For a skill from another repo, that is its line in `external-skills.txt`.
+- **Run `/worklog context` and remove what it lists as unused** (high): its last lines give the setting or command that turns off each item.
 - **Prefer a CLI to an MCP server** (high): a server adds its tool names and instructions to every session, a CLI costs nothing until it runs. `gh` instead of the GitHub MCP, `cf` instead of a Cloudflare MCP, `aws`, `supabase`, and the `sonar` skill instead of the SonarQube MCP.
 - **Keep user-scope MCP servers at zero** (high): add a server only in the repo that needs it, from its folder: `claude mcp add --scope project <name> ...`. Playwright MCP returns large page snapshots, so it belongs only in repos that test a UI. `/mcp` turns a server off for the current project.
 - **Turn off what claude.ai syncs and you do not use** (medium): all of it stays in claude.ai chats.
   - Connectors: `"deniedMcpServers": [{"serverName": "claude.ai Gmail"}]`, with the name `/mcp` shows, or `"disableClaudeAiConnectors": true` for all. Disconnecting one on claude.ai removes it there too.
   - Skills: `"skillOverrides": {"docx": "off"}`; `"user-invocable-only"` keeps `/name`, `"name-only"` drops the description. This works for your own skills too, but not for plugin skills. Keep `computer-use` and the browser skills if Claude should use the desktop or a browser.
-  - Plugins: `claude plugin disable <name>@synced --scope user` writes to the live settings, so copy its line into `enabledPlugins` in `claude/settings.json` before the next `update.sh`.
+  - Plugins: `claude plugin disable <name>@synced --scope user` writes to the live settings, and `update.sh` leaves it there. To have it on every computer, copy its line into `enabledPlugins` in `claude/settings.json`.
 - **Look for an MCP server that loads twice** (medium): one service at two addresses, such as the Notion connector plus a local Notion server. Keep one. Claude Code itself skips a plugin or connector with the same address as a server you added.
 - **Install plugins and skills only in the project that uses them** (medium): `claude plugin install <name> --scope project` from its folder; a skill goes in its `.claude/skills`. Check `claude plugin list` every month, and remove or disable what went unused.
 - **Keep skill descriptions lean** (low): one trigger phrase per case, no synonyms; a description too short to fire costs more than its tokens. A skill you always type by name gets `disable-model-invocation: true`, which keeps its description out of context.
@@ -43,7 +43,7 @@ Load a thing only where it is used: not installed is cheapest, then installed fo
 
 ## Settings
 
-- **Opus at medium effort by default; change model or effort between tasks** (high): `/effort high` for hard debugging or design, Sonnet with `/model` for quick questions. Each model has its own cache, so the first turn after `/model` reads the whole context again: switch at the start of a task. `update.sh` puts the defaults back.
+- **Opus at medium effort by default; change model or effort between tasks** (high): `/effort high` for hard debugging or design, Sonnet with `/model` for quick questions. Each model has its own cache, so the first turn after `/model` reads the whole context again: switch at the start of a task. `update.sh` puts the model back.
 - **Deny reads of build output, caches and lock files** (medium): `node_modules`, `dist`, `.next`, `coverage`, `.terraform`, `.terragrunt-cache` and lock files, at any depth. The rules also stop shell commands such as `cat`, so a project check that needs these files belongs in a script. No allow rule lifts a deny: to show Claude such a file, type `! head -50 yarn.lock` in the prompt.
 - **Give a custom search agent `model: haiku`** (low, optional): subagents otherwise run on the session's model.
 
