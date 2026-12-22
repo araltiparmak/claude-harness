@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Render a diagram source to PNG (and SVG where the tool supports it).
 # Usage: render.sh <file.mmd|.d2|.html> [out-dir]   (out-dir defaults to ./diagrams-out)
-# D2 comes out hand-drawn; SKETCH=0 draws it clean.
+# D2 and Mermaid come out hand-drawn; SKETCH=0 draws them clean.
 # Ends with check.sh: a <name>.preview.png to read, and one line per problem it found.
 set -euo pipefail
 
@@ -33,11 +33,18 @@ tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT   # mktemp -d: the same on macOS a
 case "$ext" in
   mmd)
     chrome="$(find_chrome)"
-    cfg="$tmp/puppeteer.json"
-    printf '{"executablePath":"%s","args":["--no-sandbox"]}' "$chrome" > "$cfg"
-    if command -v mmdc >/dev/null 2>&1; then mm=(mmdc); else mm=(npx -y "@mermaid-js/mermaid-cli@$MERMAID_CLI_VERSION"); fi
-    printf '{"theme":"neutral"}' > "$tmp/mermaid.json"   # the source's own theme still wins
-    PUPPETEER_SKIP_DOWNLOAD=1 "${mm[@]}" -q -p "$cfg" -c "$tmp/mermaid.json" -i "$src" -o "$out/$base.svg" -b white
+    printf '{"executablePath":"%s","args":["--no-sandbox"]}' "$chrome" > "$tmp/puppeteer.json"
+    cp "$src" "$tmp/in.mmd"
+    # D2 carries the handwriting font: a drawing that holds every character of the source gives it to us
+    # (\044 and \140 are the dollar sign and the backtick, which D2 would read as code).
+    if [[ "${SKETCH:-1}" != 0 ]] && command -v d2 >/dev/null 2>&1; then
+      { printf 'x: "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ '; tr -d '\r\n"\\{}|\044\140' < "$src"; printf '" { style.bold: false }\n'; } \
+        | d2 --sketch --layout=dagre - - 2>/dev/null | grep -o 'font/woff2;base64,[^)]*' | head -1 | cut -d, -f2 | base64 -d > "$tmp/hand.woff2"
+    fi
+    if command -v mmdc >/dev/null 2>&1; then with=(); else with=(npx -y -p "@mermaid-js/mermaid-cli@$MERMAID_CLI_VERSION"); fi
+    (cd "$tmp" && PUPPETEER_SKIP_DOWNLOAD=1 ${with[@]+"${with[@]}"} node "$here/mermaid.mjs")
+    # Mermaid gives every picture the id my-svg; its own name keeps two pictures on one page apart.
+    sed "s/my-svg/diagram-${base//[^a-zA-Z0-9]/-}/g" "$tmp/out.svg" > "$out/$base.svg"
     # The PNG is drawn from the SVG at its own size, 2x: mermaid-cli shrinks a wide picture to its 800 px page.
     read -r w h < <(grep -o 'viewBox="[^"]*"' "$out/$base.svg" | head -1 | tr -d '"' | awk '{ printf "%d %d\n", $3 + .99, $4 + .99 }')
     { printf '<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#fff}body>svg{display:block;width:%spx;height:%spx;max-width:none!important}</style>' "$w" "$h"
@@ -87,7 +94,8 @@ read -r w h < <(file "$out/$base.png" | sed -n 's/.* \([0-9]*\) x \([0-9]*\),.*/
 if [[ -n "${w:-}" ]]; then
   ratio="$(awk -v w="$w" -v h="$h" 'BEGIN { printf "%.1f", w / h }')"
   echo "size $w x $h ($ratio:1)"
-  awk -v r="$ratio" 'BEGIN { exit !(r > 3) }' && echo "WIDE wider than 3:1; only a gantt or timeline may reach 4:1"
+  max=3; grep -qE '^ *(gantt|timeline)' "$src" && max=4
+  awk -v r="$ratio" -v m="$max" 'BEGIN { exit !(r > m) }' && echo "WIDE wider than $max:1"
 fi
 # Labels and the preview to read; an HTML source has no SVG, so its PNG is read as it is.
 [[ -f "$out/$base.svg" ]] && "$here/check.sh" "$out/$base.svg" "$out/$base.preview.png"

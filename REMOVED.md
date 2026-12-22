@@ -39,7 +39,7 @@ git checkout 632c9fb -- skills/visuals/explain
 
 ## diagrams: page.sh
 
-Wrapped rendered diagrams (SVG or PNG) into one self-contained HTML page with light and dark theme, each diagram inlined as a data URI. Removed because PNG and SVG are the normal delivery, and the `explain` skill already builds pages with diagrams. Its job is back in another form: `scripts/page.mjs` of the diagram skill builds a page from a story.
+Wrapped rendered diagrams (SVG or PNG) into one self-contained HTML page with light and dark theme, each diagram inlined as a data URI. Removed because PNG and SVG are the normal delivery, and the `explain` skill already builds pages with diagrams.
 
 ```bash
 git fetch origin pull/3/head

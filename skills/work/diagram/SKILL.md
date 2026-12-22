@@ -1,6 +1,6 @@
 ---
 name: diagram
-description: Explains software architecture with pictures for senior engineers, as one diagram or as a short illustrated story for a pull request, a design document or a Claude Artifact. Draws with D2 and Mermaid as SVG and PNG, hand-drawn by default (whiteboard, Excalidraw style) or clean. Use when the user asks for a diagram, an architecture, flow, sequence, state or data model picture, a gantt chart, a mind map, or to explain a system, a change or a design choice visually. Slides and results visuals belong to the slides skill.
+description: Explains software architecture with pictures for senior engineers, for a chat, a pull request, a design document or a page that another skill builds. Draws with D2 and Mermaid as SVG and PNG, hand-drawn by default (whiteboard, Excalidraw style) or clean. Use when the user asks for a diagram, an architecture, flow, sequence, state or data model picture, a gantt chart, a mind map, or to explain a system, a change or a design choice visually. Slides and results visuals belong to the slides skill.
 ---
 
 # Diagram
@@ -12,7 +12,7 @@ You are a storyteller, and your readers are senior engineers. They know what a q
 1. Read the code, the diff or the document. Done means: for every arrow you plan to draw, you have opened the line of code or config that makes it true. An arrow you infer is an assumption: say so in the text.
 2. Write the **claim**: one sentence with a verb, which a reader could dispute. "An order can no longer be saved without its event", not "Order architecture". It is the heading over the picture. A box the claim can do without stays out of the picture.
 3. Keep it easy: a reader gets the picture in ten seconds. At most about 8 parts, labels of one to three words, and the AWS icons where the parts are AWS services. Detail goes in the text, in short sentences.
-4. Pick the picture by the question the reader is asking. One picture answers one question. Pictures are hand-drawn, which D2 does by default. Mermaid cannot, so it is for the last rows of the table and for a `mermaid` block inside a GitHub page.
+4. Pick the picture by the question the reader is asking. One picture answers one question. Draw with D2. Mermaid is for the two kinds D2 lacks (gantt, mind map) and for a `mermaid` block that GitHub draws itself. Both come out hand-drawn by default.
 
 | The reader asks | Draw | Source, guide |
 |---|---|---|
@@ -24,7 +24,7 @@ You are a storyteller, and your readers are senior engineers. They know what a q
 | When? Which ideas belong together? | gantt, `mindmap` | `.mmd`, `mermaid.md` |
 | Let me try it (hover, click, filter) | an interactive page | `.html`, `html.md` |
 
-Read only the guide you need, then start from the closest source in `examples/`. For a pull request, a design document, an Artifact, or any story of two pictures or more, read `delivery.md` first.
+Read only the guide you need, then start from the closest source in `examples/`. For a pull request, a design document, or any story of two pictures or more, read `delivery.md` first.
 
 ## 2. Draw
 
@@ -42,10 +42,12 @@ Read the picture and its text as the reviewer who wants to block this change, an
 - What did this cost, and what was the other option?
 - Which box could go without hurting the claim? Remove it.
 
-Fix what you cannot answer, and render again. Done means every answer is on the page, or named there as an open question.
+Fix what you cannot answer, and render again. Done means every answer is in the picture or its text, or named there as an open question.
 
 ## 4. Deliver
 
 A flaw that step 3 found in the system itself is news: open your answer with it, before the picture.
+
+This skill makes pictures, not pages. When another skill asks for them, write the files to the folder it names, and give it for each picture the path of the SVG, the claim, the alt text, and one sentence for each numbered arrow. A page column is about 700 px wide, so keep a D2 picture for a page under 4800 px in the `size` line; its labels then stay readable.
 
 For one picture in a chat, give the claim, the path of the PNG, and any assumption. Keep the `.d2` source on disk but out of your answer; give the path of a `.mmd` source only when the user asks for it.

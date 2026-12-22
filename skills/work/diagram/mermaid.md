@@ -1,9 +1,8 @@
 # Mermaid
 
-Read when the diagram is `.mmd`: a gantt, a mind map, a `mermaid` block inside a GitHub page, or when the user asks for Mermaid. Everything else is hand-drawn in D2 (`d2.md`).
+Read when the diagram is `.mmd`: a gantt, a mind map, a `mermaid` block that GitHub draws itself, or when the user asks for Mermaid. For everything else D2 is better (`d2.md`): it has the AWS icons and a layout you can steer.
 
-- Theme: `render.sh` draws with `neutral` unless the source sets its own.
-- No hand-drawn look: `look: handDrawn` only roughens the boxes of a flowchart, keeps the plain font, and does nothing in a sequence.
+- Look: `render.sh` draws in the colours of `style.d2`, hand-drawn, so leave themes out of the source. `SKETCH=0` draws it clean. Mermaid itself keeps the boxes of a gantt and a sequence straight. GitHub ignores all this and draws a `mermaid` block in its own theme.
 - Sequence: with `autonumber`, the step badge covers the label of a self-message (`W->>W: render PDF`). Write that step as `Note over W: render PDF`.
 - Sequence: `Note over A,B` text longer than the gap between the lifelines overflows or drifts toward one side; keep it under about 35 characters. Use `autonumber` when the order is the point.
 - Failure: a sequence that plays one failure through to recovery says more than `alt` branches. End the lost message with `-x`, put the state it leaves in a `Note`, and go on until the system is right again.
@@ -13,4 +12,4 @@ Read when the diagram is `.mmd`: a gantt, a mind map, a `mermaid` block inside a
 - State: `direction TB`. Four states in a row with `LR` already come out about 7:1.
 - Colour: every flow box gets a fill by its kind (step, failure, result, external), through `classDef` and `class` (`examples/long-flow.mmd`), so the picture reads at a glance. Give each class a light fill, a darker stroke of the same hue, and a dark `color` for the text: GitHub draws Mermaid in its own light or dark theme, and in dark mode a light box with no `color` gets light text. Fill a `subgraph` with a see-through 8-digit hex (`style <id> fill:#94a3b81f,stroke:#94a3b8`) and no `color`: the theme's own edges and title then read on it in both modes, where an opaque light fill hides the light edges of dark mode. `rgba()` does not work in `style` or `classDef`, whose commas split the properties. In a sequence diagram, colour a group of participants with `box rgba(...)` or a phase with `rect rgba(...)` at about 0.15 alpha; an opaque light colour hides the theme's light text in dark mode.
 - Architecture: `architecture-beta` ships only five generic icons (cloud, database, disk, internet, server), all in one blue, so Lambda and SQS look alike, and edges cross labels. AWS icons need `registerIconPacks()` in page JavaScript, which GitHub does not run for you. Use D2 for AWS architecture; use a `flowchart` with `subgraph` groups when it must render natively.
-- Gantt: add `todayMarker off` unless the date matters; the marker cuts through the title.
+- Gantt: `done` is grey, `active` blue, planned white, `crit` red. Add `todayMarker off` unless the date matters; the marker cuts through the title. Start from `examples/roadmap.mmd`.
