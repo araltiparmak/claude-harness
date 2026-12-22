@@ -51,9 +51,8 @@ Skills sit in group folders; `update.sh` links each one into `~/.claude/skills/`
 
 | Skill | What it does |
 |---|---|
-| [mindmap](skills/show/mindmap/SKILL.md) | Turns a Markdown outline into an interactive mind map (HTML) and a PNG with markmap, for topic trees and study maps |
 | [slides](skills/show/slides/SKILL.md) | Builds presentation decks (PNG slides or a presentable HTML page) from a JSON spec for a company-wide audience: summary, KPIs, trends, before and after, next steps, or bold one-message slides on bright colour |
-| [trailer](skills/show/trailer/SKILL.md) | Builds a movie-themed HTML slide deck as an Artifact: dark field with soft glows and scan lines, six pastel themes, a gate-vs-guardrail picture and a rolling film-credits ending |
+| [trailer](skills/show/trailer/SKILL.md) | Builds a movie-themed HTML slide deck as an Artifact, in one of five film themes (machine, noir, western, dojo, chisel), each with its own typeface and live scene, ending in rolling film credits |
 
 ### Dev
 
@@ -75,6 +74,8 @@ Skills sit in group folders; `update.sh` links each one into `~/.claude/skills/`
 |---|---|
 | [todo](skills/todo/SKILL.md) | Adds an item to the current project's `todo.md` checklist, or ticks one off |
 
+[`archive/`](archive) keeps skills that are not installed. To bring one back, move its folder into `skills/`, add its row here and run `update.sh`.
+
 ## Use these skills
 
 Install any of the skills above with [skills.sh](https://skills.sh):
@@ -95,7 +96,7 @@ npm i -g ccstatusline   # the status line command in claude/settings.json
 
 Plugins are installed by hand: `claude plugin install frontend-design@claude-plugins-official`, and a plugin only one project uses with `--scope project` from that project's folder. A plugin from another marketplace declares that marketplace in the project too, so it stays out of the global settings. For Cloudflare: `claude plugin marketplace add cloudflare/skills --scope project`, then `claude plugin install cloudflare@cloudflare --scope project`.
 
-To leave skills off a machine, set `SKIP_SKILLS` to group or skill names separated by spaces, for example `export SKIP_SKILLS="dev mindmap"` in `~/.zshrc`. `update.sh` then links none of them, removes their old links, and prints a `skipped` line for each.
+To leave skills off a machine, set `SKIP_SKILLS` to group or skill names separated by spaces, for example `export SKIP_SKILLS="dev slides"` in `~/.zshrc`. `update.sh` then links none of them, removes their old links, and prints a `skipped` line for each.
 
 [`scripts/ci-jobs/ci-jobs.py`](scripts/ci-jobs/ci-jobs.py) lists the CircleCI jobs of your open pull requests and approves the on-hold approval jobs that its config names, by the id that the list shows or at a prompt; `ci-jobs.py serve` opens the same list as a local dashboard with Approve buttons. Copy `ci-jobs.example.json` to `ci-jobs.json` in the same folder (git ignores it) and fill in the job names and, optionally, your Jira site. It needs `CIRCLECI_TOKEN` and a signed-in `gh`.
 

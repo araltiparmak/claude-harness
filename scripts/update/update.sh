@@ -4,7 +4,7 @@ set -euo pipefail
 # Pulls this repo, then installs its Claude Code setup into ~/.claude. The README describes each part.
 # Rules the code below relies on:
 # - Only links into this repo are made, changed or removed; any other skill is left alone.
-# - SKIP_SKILLS names skills or groups this machine does not use ("dev mindmap"); they are
+# - SKIP_SKILLS names skills or groups this machine does not use ("dev slides"); they are
 #   not linked, and their old links are removed.
 
 MINE="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -20,7 +20,10 @@ skipped() {
 }
 
 # ours <path>: true when it is a link into this repo's skills.
-ours() { [[ -L "$1" && "$(readlink "$1")" == "$MINE"/skills/* ]]; }
+ours() {
+  local path="$1"
+  [[ -L "$path" && "$(readlink "$path")" == "$MINE"/skills/* ]]
+}
 
 # Bash reads a script while it runs. main is read whole before it starts, so the pull below
 # can rewrite this file without changing the run in progress.

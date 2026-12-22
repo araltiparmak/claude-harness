@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<!-- THEME: set data-film to machine, noir, western, dojo or chisel. Nothing else changes with the theme. -->
+<html lang="en" data-film="machine">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{DECK TITLE}}</title>
+<meta name="claude:search" content="{{TWO SENTENCES: WHAT THE DECK IS ABOUT AND HOW IT LOOKS}}">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- The browser downloads only the font files the chosen theme uses. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100,400;100,500;100,600;125,800&family=Bevan&family=Bodoni+Moda:opsz,wght@6..96,600&family=Newsreader:opsz,wght@6..72,400;6..72,600&family=Saira+Extra+Condensed:wght@600&family=Saira:wght@400;600&family=Zen+Antique&family=Zen+Kaku+Gothic+New:wght@400;700&family=Zilla+Slab:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="film.css">
+</head>
+<body>
+<canvas id="scene" aria-hidden="true"></canvas>
+<main>
+
+<!-- TITLE: who presents, the title in 2 to 5 words, one line of message. -->
+<section class="slide live" data-shot="title" aria-label="Title">
+ <div class="in">
+  <div class="kick">{{TEAM}} presents</div>
+  <h1>{{TITLE}}</h1>
+  <p class="lead">{{ONE-LINE MESSAGE}}</p>
+ </div>
+</section>
+
+<!-- TITLE CARD: one short line, alone. Use it between slides to build tension, as a trailer does. -->
+<section class="slide" data-shot="card" aria-label="Title card">
+ <div class="in"><h2>{{ONE SHORT LINE}}</h2></div>
+</section>
+
+<!-- NUMBERS: 3 big numbers; the first one is the star. Every number comes from the user or a source; name the source in .note. -->
+<section class="slide" data-shot="numbers" aria-label="Numbers">
+ <div class="in">
+  <h2>{{RESULT SENTENCE}}</h2>
+  <div class="stats">
+   <div class="stat"><b class="big">{{N1}}</b><span>{{LABEL 1}}</span></div>
+   <div class="stat"><b class="big">{{N2}}</b><span>{{LABEL 2}}</span></div>
+   <div class="stat"><b class="big">{{N3}}</b><span>{{LABEL 3}}</span></div>
+  </div>
+  <p class="note">Source: {{SOURCE}}</p>
+ </div>
+</section>
+
+<!-- BEFORE AND AFTER: the .on half is the new way, or the one you recommend. -->
+<section class="slide" data-shot="versus" aria-label="Before and after">
+ <div class="in">
+  <h2>{{HEADLINE}}</h2>
+  <div class="vs">
+   <div class="half"><h3>{{BEFORE}}</h3><ul><li>{{POINT}}</li><li>{{POINT}}</li><li>{{POINT}}</li></ul></div>
+   <div class="half on"><h3>{{AFTER}}</h3><ul><li>{{POINT}}</li><li>{{POINT}}</li><li>{{POINT}}</li></ul></div>
+  </div>
+ </div>
+</section>
+
+<!-- THREE CARDS: reasons, roles or lessons. -->
+<section class="slide" data-shot="cards" aria-label="Cards">
+ <div class="in">
+  <h2>{{HEADLINE}}</h2>
+  <div class="cards">
+   <div class="card"><h3>{{CARD}}</h3><p>{{TEXT}}</p></div>
+   <div class="card"><h3>{{CARD}}</h3><p>{{TEXT}}</p></div>
+   <div class="card"><h3>{{CARD}}</h3><p>{{TEXT}}</p></div>
+  </div>
+ </div>
+</section>
+
+<!-- SCREENSHOT: one image file next to index.html. -->
+<section class="slide" data-shot="shot" aria-label="Screenshot">
+ <div class="in">
+  <h2>{{WHAT THE SCREEN SHOWS}}</h2>
+  <div class="frame"><img src="{{shot.jpg}}" alt="{{ALT TEXT}}"></div>
+  <p class="note">{{CAPTION}}</p>
+ </div>
+</section>
+
+<!-- LIST: 4 to 6 short items in 2 columns. -->
+<section class="slide" data-shot="list" aria-label="List">
+ <div class="in">
+  <h2>{{HEADLINE}}</h2>
+  <ul class="list"><li>{{ITEM}}</li><li>{{ITEM}}</li><li>{{ITEM}}</li><li>{{ITEM}}</li></ul>
+ </div>
+</section>
+
+<!-- CREDITS: always the last slide. It rolls up like film credits, then shows again; .after fades in at the end. -->
+<section class="slide" data-shot="credits" aria-label="Credits">
+ <div class="in">
+  <div class="kick">Starring</div>
+  <div class="cast">
+   <div><h3>{{NAME}}</h3><span>{{ROLE}}</span></div>
+   <div><h3>{{NAME}}</h3><span>{{ROLE}}</span></div>
+   <div><h3>{{NAME}}</h3><span>{{ROLE}}</span></div>
+  </div>
+  <h2>{{TAGLINE}}</h2>
+  <a class="go" href="{{URL}}">{{CALL TO ACTION}}</a>
+  <p class="lead after">{{SEQUEL LINE}}</p>
+ </div>
+</section>
+
+</main>
+<div class="bars" aria-hidden="true"></div>
+<nav class="nav" aria-label="Slides"><button id="prev" aria-label="Previous slide">‹</button><span id="cnt"></span><button id="next" aria-label="Next slide">›</button></nav>
+<script src="scenes.js"></script>
+<script src="film.js"></script>
+</body>
+</html>
