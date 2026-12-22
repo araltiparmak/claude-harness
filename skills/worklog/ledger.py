@@ -29,7 +29,9 @@ BACKGROUND = "Background"  # Claude Code's own calls, on a model none of the ses
 LEDGER = DATA / "sessions.jsonl"
 PROJECTS = Path.home() / ".claude" / "projects"
 KEY_SHAPE = re.compile(r"\b[A-Za-z][A-Za-z0-9]{1,9}-\d+\b")  # the ledger keeps these; the report filters them
-REVIEW = re.compile(r"gh pr (diff|review|checkout)|<command-name>/code-review")
+REVIEW_SKILLS = ("code-review", "pr-review")  # a skill or slash command of these names reviews a pull request
+REVIEW = re.compile(r"gh pr (diff|review|checkout)|<command-name>/(?:[\w.-]+:)?(?:%s)</command-name>"
+                    % "|".join(REVIEW_SKILLS))
 COMMAND = re.compile(r"<command-name>/([\w:.-]+)</command-name>")
 # Shell commands that write a file: Claude edits through Bash too.
 WRITES = re.compile(r"\b(sed|perl) -\w*i|\btee\b|\bcat\s*>(?!&)|write_text\(|open\([^)\n]*['\"][wa]b?['\"]"
@@ -41,6 +43,13 @@ TOKENS = {"in": "input_tokens", "out": "output_tokens", "write": "cache_creation
 SENT = ("in", "write", "read")  # the input a reply is sent: its context
 BIG_CONTEXT = 100_000  # tokens; a session past this re-reads a large context on every reply
 IDLE = 15  # minutes; a longer gap between two messages of a session is a break, not work
+PAUSE = 60  # minutes; a gap this long lets the prompt cache expire, so the next reply re-writes the context
+
+
+def is_review_skill(name):
+    """Whether a skill or slash command reviews a pull request: one of REVIEW_SKILLS, with or without the prefix
+    of the plugin it comes from."""
+    return str(name).split(":")[-1] in REVIEW_SKILLS
 
 
 def records(path):
@@ -141,6 +150,17 @@ def active_minutes(stamps):
     return round(sum(g for g in gaps if g <= IDLE), 1)
 
 
+def pauses(stamps):
+    """How many gaps between a session's messages are longer than PAUSE minutes."""
+    times = sorted(moment(s) for s in stamps)
+    return sum((b - a).total_seconds() > PAUSE * 60 for a, b in zip(times, times[1:]))
+
+
+def text_lines(text):
+    """The number of lines in a piece of text an edit wrote or removed; 0 for none."""
+    return len(text.splitlines()) if isinstance(text, str) else 0
+
+
 class Session:
     """Reads one transcript, with its subagent transcripts, into a ledger row."""
 
@@ -149,6 +169,7 @@ class Session:
                     "review": False, "edits": False, "used": {}}
         self.usage, self.contexts, self.text, self.branches, self.commands = {}, {}, [], [], []
         self.compactions, self.times = 0, []
+        self.lines, self.switches, self.last_model = [0, 0], 0, None  # lines added and deleted; model changes
         self.prompts = self.interrupts = self.errors = 0
         for d in records(path):
             self.read(d)
@@ -197,6 +218,10 @@ class Session:
         if msg.get("usage") and msg.get("model") != SYNTHETIC:
             self.usage[msg.get("id")] = {**msg["usage"], "model": msg.get("model"), "side": side}
             if not side:
+                if msg.get("id") not in self.contexts:  # a reply is written once per content block
+                    model = name(msg.get("model"))
+                    self.switches += bool(self.last_model) and model != self.last_model
+                    self.last_model = model
                 self.contexts[msg.get("id")] = sum(msg["usage"].get(TOKENS[k]) or 0 for k in SENT)
         for b in blocks:
             if b.get("type") == "tool_use":
@@ -227,7 +252,12 @@ class Session:
             self.commands.append(command)
             row["edits"] |= bool(WRITES.search(command))
         row["edits"] |= name in ("Edit", "Write", "NotebookEdit")
-        row["review"] |= (name == "Skill" and args.get("skill") == "code-review"
+        if name == "Edit":
+            self.lines[0] += text_lines(args.get("new_string"))
+            self.lines[1] += text_lines(args.get("old_string"))
+        elif name == "Write":
+            self.lines[0] += text_lines(args.get("content"))
+        row["review"] |= (name == "Skill" and is_review_skill(args.get("skill", ""))
                           or name == "Bash" and bool(REVIEW.search(args.get("command", ""))))
 
     def result(self):
@@ -257,7 +287,10 @@ class Session:
         row["tokens_by_model"] = tokens
         row["subagent_cost"] = round(sum(price(u) for u in self.usage.values() if u["side"]), 4)
         sizes = list(self.contexts.values()) or [0]
-        row["context"] = {"peak": max(sizes), "avg": sum(sizes) // len(sizes), "compactions": self.compactions}
+        row["context"] = {"peak": max(sizes), "avg": sum(sizes) // len(sizes), "compactions": self.compactions,
+                          "replies": len(self.contexts), "over150": sum(s > 150_000 for s in self.contexts.values()),
+                          "over200": sum(s > 200_000 for s in self.contexts.values())}
+        row.update(lines=self.lines, switches=self.switches, pauses=pauses(self.times))
         row["active"] = active_minutes(self.times)
         row["end"] = max(self.times, default=row["start"])
         row.update(prompts=self.prompts, interrupts=self.interrupts, errors=self.errors)

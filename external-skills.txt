@@ -1,7 +1,16 @@
-# Skills from other repos. scripts/update.sh clones each repo, links the skills listed
-# here into ~/.claude/skills, and unlinks a skill once its line is gone.
+# Skills from other repos. scripts/update/update.sh clones each repo, links the skills
+# listed here into ~/.claude/skills, and unlinks a skill once its line is gone.
 #
 # One skill per line: the repo's https URL, a space, and the `name:` in that skill's
 # SKILL.md. On any other line, update.sh warns and leaves the external links as they were.
 
+https://github.com/mattpocock/skills grill-me
+https://github.com/mattpocock/skills grill-with-docs
+https://github.com/mattpocock/skills grilling
+https://github.com/mattpocock/skills handoff
+#https://github.com/mattpocock/skills pr
+https://github.com/mattpocock/skills retro
+https://github.com/mattpocock/skills teach
 https://github.com/mattpocock/skills writing-for-agents
+https://github.com/AminBlg/SimpleEnglish simple-english
+#https://github.com/yetone/kill-ai-slop kill-ai-slop

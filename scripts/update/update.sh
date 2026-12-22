@@ -10,7 +10,7 @@ set -euo pipefail
 # - SKIP_SKILLS names skills or groups this machine does not use ("dev mindmap"); they are
 #   not linked, and their old links are removed.
 
-MINE="$(cd "$(dirname "$0")/.." && pwd)"
+MINE="$(cd "$(dirname "$0")/../.." && pwd)"
 PRIVATE="${PRIVATE_DIR:-$HOME/dev/private-skills}"
 PRIVATE_URL="${PRIVATE_URL:-}"
 DEST="$HOME/.claude/skills"
@@ -68,7 +68,7 @@ main() {
   sync_repo "$MINE" ""
 
   echo "== settings"
-  python3 "$MINE/scripts/build-settings.py" \
+  python3 "$MINE/scripts/update/build-settings.py" \
     "$MINE/claude/settings.json" "$PRIVATE/claude/settings.json" \
     "$HOME/.claude/settings.json" "$HOME/.claude/.harness/settings.last.json" \
     || echo "warn: settings.json not updated (see above)" >&2

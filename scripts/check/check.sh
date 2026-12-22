@@ -2,9 +2,9 @@
 set -euo pipefail
 
 # Checks the repo is consistent. Runs in CI on every push and pull request, and
-# locally with scripts/check.sh. Prints every problem, then exits 1 if any.
+# locally with scripts/check/check.sh. Prints every problem, then exits 1 if any.
 
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 fail=0
 problem() { echo "FAIL: $*"; fail=1; }
 

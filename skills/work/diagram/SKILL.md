@@ -26,7 +26,7 @@ Read only the file for the tool you picked. A pure topic hierarchy (mind map, st
 2. Write the source to `diagrams-out/<name>.<ext>` in the project, or the scratchpad when the user wants a throwaway.
 3. Run `scripts/render.sh <source> [out-dir]`. It ends with the PNG's size and aspect, then one line per problem: `WIDE` (wider than 3:1), `BLANK` (nothing drawn, or a syntax error picture), `CLIPPED` (text cut off or outside the picture), `OVERLAP` (two labels on top of each other), `SMALL` (text under 10 px at 1000 px wide, the size a reader sees in a PR). Fix every one and render again before reading anything.
 4. Read `<name>.preview.png`, once per clean render: 1000 px on its long edge, about half the tokens of the full PNG. Open the full PNG only when the preview cannot settle a question. Done means: the picture shows the mechanism the user asked for, no edge label touches a box (the checks compare labels only with labels), aspect near 16:9 or square and never wider than 3:1 (4:1 for a gantt or timeline).
-5. Report the paths of the PNG and the source.
+5. Report the path of the PNG. Do not show a `.d2` file to the user: do not print its content and do not list its path. Keep the file on disk. Give the path of a `.mmd` source only when the user asks for it.
 
 ## Delivery
 

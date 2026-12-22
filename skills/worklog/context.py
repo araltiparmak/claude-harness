@@ -1,7 +1,7 @@
 """The table `worklog.py context` prints: every skill, plugin and MCP server that loads into a session, what it adds
 in tokens and how often the sessions used it, unused ones first and the most expensive first.
 
-Tokens and kinds come from inventory.py, uses from the ledger's sessions (worklog.uses_of). An item added in the
+Tokens and kinds come from inventory.py, uses from the ledger's sessions (usage.uses_of). An item added in the
 last NEW_DAYS days is marked new: too young to judge, so it does not count as unused. A project plugin or a local MCP
 server loads only in its project's sessions, so the total names it per project. Under the table is what turns each
 unused item off, by where it goes. The report's Misc box lists the same unused items.
@@ -34,7 +34,7 @@ OFF = {
     "mcp, other": ("/plugin (a plugin or a built-in mod brings it), or /mcp per project", "{name}"),
 }
 HARNESS = ("Settings go in ~/.claude/settings.json; with claude-harness, in claude/settings.json, "
-           "then run scripts/update.sh.")
+           "then run scripts/update/update.sh.")
 
 
 class Row(NamedTuple):

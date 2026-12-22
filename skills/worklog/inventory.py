@@ -5,7 +5,11 @@ a plugin's skills, agents, commands and MCP servers, an MCP server's tool names 
 transcript recorded them. A skill with disable-model-invocation: true adds nothing and is left out. A server the
 newest transcript did not load (a local one of another project) has no cost (None).
 
-worklog.py reads it for the Misc box, and context.py for the table of worklog.py context.
+Kinds: a skill is "own", "private" or "external" (by the roots items() is given), "local" or "account"; a plugin
+is "plugin", "plugin, project" or "plugin, account"; an MCP server is "mcp, user", "mcp, local", "mcp, claude.ai"
+or "mcp, other". A project plugin and a local server name their folder in Item.project.
+
+context.py reads it for the table of worklog.py context, whose unused items the page's Misc box lists too.
 """
 import functools
 import json
@@ -23,6 +27,25 @@ SETTINGS = CLAUDE / "settings.json"
 STATE = HOME / ".claude.json"  # MCP servers of the user and local scopes
 PLUGINS = CLAUDE / "plugins"
 CHARS = 3  # characters per token, which gives what /context shows for a skill
+
+
+class Item(NamedTuple):
+    """One skill, plugin or MCP server that adds to the context."""
+    name: str
+    kind: str
+    tokens: Optional[int]  # what it adds to every session; None when not measured
+    ref: str  # what removing it names: the skill, the plugin id, or the server
+    project: str  # the folder whose sessions load it; "" for every session
+    names: set  # the usage names a use of it counts under (counts_for)
+
+
+class Plugin(NamedTuple):
+    """One enabled plugin."""
+    name: str
+    kind: str  # plugin, plugin, project, or plugin, account (synced from claude.ai)
+    root: Path
+    id: str
+    project: str  # the folder a project plugin is installed for; "" for every session
 
 
 def front(file):
@@ -81,26 +104,20 @@ def plugin_tokens(root):
 
 
 def plugins():
-    """(name, kind, tokens, id, project path or "") of each enabled plugin: installed ones (a project one once per
-    project, where it counts as enabled) and the ones synced from claude.ai, unless enabledPlugins turns them off."""
+    """The enabled plugins: the installed ones that enabledPlugins turns on (a project one once per project, where it
+    counts as enabled), then the ones synced from claude.ai, unless enabledPlugins turns them off."""
     enabled = load(SETTINGS).get("enabledPlugins", {})
-    found = installed_plugins(enabled)
-    for root in sorted(p for p in PLUGINS.glob("synced/*/*") if p.is_dir()):
-        name = root.name.split("~")[0]
-        if enabled.get(f"{name}@synced", True) and name not in {p[0] for p in found}:
-            found.append((name, "plugin, account", plugin_tokens(root), f"{name}@synced", ""))
-    return found
-
-
-def installed_plugins(enabled):
-    """plugins() for the plugins in installed_plugins.json."""
     found = []
     for plugin_id, installs in load(PLUGINS / "installed_plugins.json").get("plugins", {}).items():
         for install in installs:
-            project = install.get("projectPath")
+            project = install.get("projectPath") or ""
             if project or enabled.get(plugin_id):
-                found.append((plugin_id.split("@")[0], "plugin, project" if project else "plugin",
-                              plugin_tokens(Path(install["installPath"])), plugin_id, project or ""))
+                found.append(Plugin(plugin_id.split("@")[0], "plugin, project" if project else "plugin",
+                                    Path(install["installPath"]), plugin_id, project))
+    for root in sorted(p for p in PLUGINS.glob("synced/*/*") if p.is_dir()):
+        name = root.name.split("~")[0]
+        if enabled.get(f"{name}@synced", True) and name not in {p.name for p in found}:
+            found.append(Plugin(name, "plugin, account", root, f"{name}@synced", ""))
     return found
 
 
@@ -187,16 +204,6 @@ def load(file):
         return {}
 
 
-class Item(NamedTuple):
-    """One skill, plugin or MCP server that adds to the context."""
-    name: str
-    kind: str
-    tokens: Optional[int]  # what it adds to every session; None when not measured
-    ref: str  # what removing it names: the skill, the plugin id, the server
-    project: str  # the path of the only project it loads in; "" for every session
-    names: set  # the usage names a use of it is counted under (see items)
-
-
 def items(roots=()):
     """An Item per skill, plugin and MCP server that adds to the context. Usage names: a skill by its name and the
     folder names git saw it under before a rename, unless another skill has that name now (an account skill also
@@ -209,11 +216,12 @@ def items(roots=()):
             found.append(Item(name, kind, cost, name, "", names | ({":" + name} if kind == "account" else set())))
     others = servers()
     listed = plugins()
-    for name, kind, cost, plugin_id, project in listed:
-        cost += sum(n or 0 for server, (_, n, _) in others.items() if server.startswith(f"plugin_{name}_"))
-        found.append(Item(name, kind, cost, plugin_id, project, {name + ":", f"mcp:plugin_{name}_"}))
+    for p in listed:
+        brought = sum(n or 0 for server, (_, n, _) in others.items() if server.startswith(f"plugin_{p.name}_"))
+        found.append(Item(p.name, p.kind, plugin_tokens(p.root) + brought, p.id, p.project,
+                          {p.name + ":", f"mcp:plugin_{p.name}_"}))
     for name, (scope, cost, project) in others.items():
-        if not name.startswith(tuple(f"plugin_{p[0]}_" for p in listed)):
+        if not name.startswith(tuple(f"plugin_{p.name}_" for p in listed)):
             title = "claude.ai " + name[len("claude_ai_"):].replace("_", " ") if scope == "claude.ai" else name
             found.append(Item(title, f"mcp, {scope}", cost, name, project, {"mcp:" + name}))
     return found

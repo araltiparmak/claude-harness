@@ -11,7 +11,7 @@ flowchart LR
   H["claude-harness<br/>(this repo, public)"]
   P["optional second<br/>skills repo"]
   S["repos listed in<br/>external-skills.txt"]
-  U(["scripts/update.sh"])
+  U(["scripts/update/update.sh"])
   C["~/.claude<br/>skills/ · settings.json · CLAUDE.md"]
   H --> U
   P --> U
@@ -41,7 +41,7 @@ flowchart LR
 
 ## The setup
 
-[`claude/settings.json`](claude/settings.json): auto mode; Terraform and Terragrunt `apply`/`destroy`, secrets (not `.env.example`) and large generated files denied; Opus at its default effort, with Sonnet as the fallback. The one hook adds each session to the [worklog](skills/worklog/README.md) ledger when it ends.
+[`claude/settings.json`](claude/settings.json): auto mode; Terraform and Terragrunt `apply`/`destroy`, secrets (not `.env.example`) and large generated files denied; Opus at its default effort, with Sonnet as the fallback. The `cc-status` hooks need iTerm2; with another terminal, delete those and keep the `SessionEnd` one that adds each session to the [worklog](skills/worklog/README.md) ledger.
 
 ## Skills
 
@@ -52,7 +52,9 @@ Skills sit in group folders; `update.sh` links each one into `~/.claude/skills/`
 | Skill | What it does |
 |---|---|
 | [diagram](skills/work/diagram/SKILL.md) | Draws technical diagrams (architecture with AWS icons, message chains, sequence, ER, state, flow) as SVG and PNG with Mermaid and D2, plain or hand-drawn (whiteboard style), for PRs and docs |
-| [epic-page](skills/work/epic-page/SKILL.md) | The house style for epic and ticket Artifact pages: hero with epic tag and driver, business value, big picture, tasks with acceptance criteria, dependencies, decisions, open questions with answer boxes, PRs and references |
+| [dev-log](skills/work/dev-log/SKILL.md) | Logs an important input (a decision, a requirement, an answer, a constraint, a link) to one file, `~/dev/docs/dev-log/general.md`, and reads it back |
+| [epic-coordinator](skills/work/epic-coordinator/SKILL.md) | Runs an epic that spans several repos, typed by name only, on Sonnet. `new` writes `epic.json` for an epic that `epic-page` created. A run checks every epic PR, passes blockers to the repo sessions, and writes the task status and the used price (from `worklog`) to the page. `start` and `stop` load a launchd job that checks every 30 minutes in working hours and calls the model only on a change. `cost` shows the cost table. |
+| [epic-page](skills/work/epic-page/SKILL.md) | The house style for epic and ticket Artifact pages: hero with epic key, driver and estimate, business value, big picture with a plain PM summary, scope with Later, tasks with acceptance criteria and a status any editor sets, dependencies, decisions, open questions with answer boxes, PRs and environments. Creates a new epic (folder, notes, page). A small edit, such as a status or an answer, skips the build rules in `build.md`; `check-page.py` checks the links, statuses and tasks before a publish. Team facts live in the epic notes (`epic.md`) outside the repo |
 
 ### Show
 
@@ -74,7 +76,13 @@ Skills sit in group folders; `update.sh` links each one into `~/.claude/skills/`
 
 | Skill | What it does |
 |---|---|
-| [worklog](skills/worklog/SKILL.md) | Measures how you use Claude Code (tips, tokens, context, session quality, the most expensive sessions) and what the work was (Jira tickets with outcomes, time and cost, pull requests, reviews), from a `SessionEnd` ledger; `share` writes a page without costs; `context` lists every skill, plugin and MCP server that loads into each session, with its token cost, how often recent sessions used it and where to turn it off (user-invoked: `/worklog`) |
+| [worklog](skills/worklog/SKILL.md) | Measures how you use Claude Code (tips, tokens, context, session quality, the most expensive sessions) and what the work was (Jira tickets with outcomes, time and cost, pull requests, reviews), from a `SessionEnd` ledger; `share` publishes the page as a private Artifact link; `context` lists every skill, plugin and MCP server that loads into each session, with its token cost, how often recent sessions used it and where to turn it off (user-invoked: `/worklog`) |
+
+### Todo
+
+| Skill | What it does |
+|---|---|
+| [todo](skills/todo/SKILL.md) | Adds an item to the current project's `todo.md` checklist, or ticks one off |
 
 ## Use these skills
 
@@ -90,17 +98,19 @@ npx skills@latest add araltiparmak/claude-harness
 
 ```bash
 git clone https://github.com/araltiparmak/claude-harness.git
-claude-harness/scripts/update.sh
+claude-harness/scripts/update/update.sh
 npm i -g ccstatusline   # the status line command in claude/settings.json
 ```
 
-Plugins are installed by hand: `claude plugin install frontend-design@claude-plugins-official` and `claude plugin install design@anthropic-plugin-directory`, and a plugin only one project uses with `--scope project` from that project's folder. A plugin from another marketplace declares that marketplace in the project too, so it stays out of the global settings. For Cloudflare: `claude plugin marketplace add cloudflare/skills --scope project`, then `claude plugin install cloudflare@cloudflare --scope project`. Leave Matt Pocock's `mattpocock-skills` plugin uninstalled; `external-skills.txt` already links his skills, and the plugin would load them twice.
+Plugins are installed by hand: `claude plugin install frontend-design@claude-plugins-official`, and a plugin only one project uses with `--scope project` from that project's folder. An optional one, such as `claude plugin install design@anthropic-plugin-directory`, needs its `enabledPlugins` line in the private overlay, or `update.sh` reports it as a change outside the repo. A plugin from another marketplace declares that marketplace in the project too, so it stays out of the global settings. For Cloudflare: `claude plugin marketplace add cloudflare/skills --scope project`, then `claude plugin install cloudflare@cloudflare --scope project`. Leave Matt Pocock's `mattpocock-skills` plugin uninstalled; `external-skills.txt` already links his skills, and the plugin would load them twice.
 
 A second skills repo is optional: point `PRIVATE_DIR` at a checkout (default `~/dev/private-skills`), and set `PRIVATE_URL` to clone it when the folder is missing. Without either, the second repo is skipped; this repo and the skills in `external-skills.txt` are still installed.
 
 To leave skills off a machine, set `SKIP_SKILLS` to group or skill names separated by spaces, for example `export SKIP_SKILLS="dev mindmap"` in `~/.zshrc`. `update.sh` then links none of them, removes their old links, and prints a `skipped` line for each.
 
-`scripts/check.sh` checks the repo's consistency and runs in CI on every push, where the slides examples are also built.
+[`scripts/ci-jobs/ci-jobs.py`](scripts/ci-jobs/ci-jobs.py) lists the CircleCI jobs of your open pull requests and approves the on-hold approval jobs that its config names, by number or at a prompt; `ci-jobs.py serve` opens the same list as a local dashboard with Approve buttons. Copy `ci-jobs.example.json` to `ci-jobs.json` in the same folder (git ignores it) and fill in the job names and, optionally, your Jira site. It needs `CIRCLECI_TOKEN` and a signed-in `gh`.
+
+`scripts/check/check.sh` checks the repo's consistency and runs in CI on every push, where the slides examples are also built.
 
 ## License
 
