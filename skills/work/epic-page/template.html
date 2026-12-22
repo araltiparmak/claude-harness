@@ -7,14 +7,14 @@
 <title>Short Page Name</title>
 </head><body>
 
-<!-- HERO: the epic key, a headline that states the outcome, a lead, 4 tiles -->
+<!-- HERO: the epic key and name, the driver, the Jira link and the estimate, then a headline and a lead. No tiles -->
 <section class="band"><div class="wrap">
-  <span class="tab" style="--tab:#4f6f8f">PROJ-1234 · Epic name</span><span class="owner">Driver Name · <a href="#r1" style="color:var(--slate)">PROJ-1234</a> · $100-150 estimated, <span id="usage-total" title="Claude Code usage so far, at API list prices. The coordinator updates it once a day.">used: not measured yet</span> · 6 focus days</span> <!-- the epic key and name: big, a soft colour picked at random from the list in SKILL.md, first thing on the page -->
+  <span class="tab" style="--tab:#4f6f8f">PROJ-1234 · Epic name</span><span class="owner">Driver Name · <a href="#r1" style="color:var(--slate)">PROJ-1234</a> · $100-150 estimated, <span id="usage-total" title="Claude Code usage so far, at API list prices. The coordinator updates it once a day.">used: not measured yet</span> · 6 focus days</span> <!-- the epic colour: see build.md -->
   <h1>Headline that states the outcome</h1>
   <p class="lead">Two or three short sentences: what changes and for whom.</p>
 </div></section>
 
-<!-- BUSINESS VALUE: three cards: Why we do it, What we gain, If we do nothing -->
+<!-- BUSINESS VALUE: three cards -->
 <section class="band alt"><div class="wrap">
   <h2>Business value</h2>
   <div class="val">
@@ -24,7 +24,7 @@
   </div>
 </div></section>
 
-<!-- BIG PICTURE: diagrams in .fig with a caption, then the epic before/after -->
+<!-- BIG PICTURE: the flow in .fig with a caption, then the PM summary -->
 <section class="band"><div class="wrap">
   <h2>The big picture</h2>
   <div class="fig"><img src="img/before-after.svg" alt="Say what it shows" style="min-width:0"></div><p class="cap">Red steps need a person. Green steps run by themselves.</p>
@@ -35,8 +35,7 @@
   </ul>
 </div></section>
 
-<!-- ARCHITECTURE: only when parts are new or changed -->
-<!-- SCOPE: in and out -->
+<!-- SCOPE: in and out, then Later -->
 <section class="band alt"><div class="wrap">
   <div class="grid2">
   <div><h2>In scope</h2><ul class="in">
@@ -52,7 +51,7 @@
   <details class="fold"><summary>Done (1)</summary><ul><li><b>A step that is done.</b> Where it went.</li></ul></details>
 </div></section>
 
-<!-- DEPENDENCIES: what the epic needs from outside the team: UX, Data, another team. One row each -->
+<!-- RISKS AND DECISIONS: one closed box, two columns -->
 <section class="band"><div class="wrap">
   <details class="fold"><summary><h2 style="display:inline">Risks and decisions</h2> <span class="note">N risks, N decisions</span></summary>
   <div class="grid2">
@@ -67,6 +66,7 @@
   </details>
 </div></section>
 
+<!-- DEPENDENCIES: what the epic needs from outside the team: UX, Data, another team. One row each -->
 <section class="band alt"><div class="wrap">
   <h2>Dependencies</h2>
   <details class="fold"><summary>Open needs (N)</summary>
@@ -80,6 +80,7 @@
   <!-- DONE DEPENDENCIES: move a row here when its need is met. Drop the box when it is empty -->
   <details class="fold" style="margin-top:12px"><summary>Done (1)</summary>
   <div class="scroll"><table class="stack">
+    <thead><tr><th>Needs</th><th>From</th><th>For</th></tr></thead>
     <tbody>
       <tr><td data-l="Needs">A need that is met</td><td data-l="From"><b>Data</b></td><td data-l="For"><a href="#task-1">Task 1</a></td></tr>
     </tbody>
@@ -146,6 +147,7 @@
   </details>
 </div></section>
 
+<!-- ARCHITECTURE: only when parts are new or changed -->
 <section class="band alt"><div class="wrap">
   <h2>Architecture</h2>
   <p class="note">Green is new.</p>
@@ -155,9 +157,6 @@
     <li><b>Changed thing</b> now also does this (<a href="#task-2">Task 2</a>).</li>
   </ul>
 </div></section>
-
-<!-- RISKS AND DECISIONS: two columns -->
-<!-- LATER -->
 
 <!-- PULL REQUESTS: one card per repo, each PR with the tasks it carries -->
 <section class="band"><div class="wrap">

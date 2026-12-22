@@ -1,36 +1,15 @@
 ---
 name: dev-log
-description: Logs an important input for all developments (a decision, a requirement, an answer from a person, a constraint, a link) in a log file under ~/dev/docs/dev-log. Use when the user says "log this", "add to dev-log", "note this input", "remember this decision", or starts a message with "dev-log" and the input. Also use to read back the log.
+description: Logs an important input for all developments (a decision, a requirement, an answer from a person, a constraint, a link) in ~/dev/docs/dev-log/general.md, and reads the log back. Use when the user says "log this", "remember this decision" or "what does the dev log say", or starts a message with "dev-log" and the input.
 ---
 
 Arguments passed: $ARGUMENTS
 
-Store all entries under `~/dev/docs/dev-log/`. Write the entries in English.
+The log is one file for all developments, in English: `~/dev/docs/dev-log/general.md`. If it does not exist, create it with the heading `# Dev log`.
 
-## Step 1: Find the log file
+**To read it back,** show the entries that match the question and change nothing.
 
-Use one file for all entries: `~/dev/docs/dev-log/general.md`. The log is valid for all developments.
-
-- Do not use a ticket key, a Jira key, or a branch name in the file name, the heading, or the entry.
-- Do not create more files. Add every entry to this file.
-- If the input holds more than one item, split it. Write one entry for each item.
-
-List the folder first. Reuse the file when it exists.
-
-## Step 2: Decide what to do
-
-- **Add** (the default): the user gives an input to record.
-- **Read**: the user asks what the log says. Show the matching entries from the file. Do not edit the file.
-
-For an add:
-- **Arguments given**: record them as the input. Fix spelling only. Do not add context from the conversation.
-- **No arguments**: condense the latest important input in the conversation. If there is none, ask what to log.
-
-## Step 3: Write the entry
-
-If the file does not exist, create it with the heading `# Dev log`.
-
-Append the entry at the end of the file. Use this format:
+**To add,** record the arguments as the input: fix spelling only, and add no context from the conversation. Without arguments, condense the latest important input in the conversation, or ask what to log if there is none. Append one entry for each item at the end of the file:
 
 ```markdown
 ## YYYY-MM-DD - <short title>
@@ -40,14 +19,9 @@ Append the entry at the end of the file. Use this format:
 - **Effect:** <what this changes in the work>
 ```
 
-Rules:
-- Get the date from the system. Do not guess it.
-- Write one entry for one input. Different items get different entries in the same file.
-- If the source or the effect is unknown, write `unknown`. Do not invent it.
+- The date comes from the system. A source or an effect that you do not know is `unknown`.
+- Leave out ticket keys, branch names, secrets, tokens and personal data.
 - If an identical entry exists, say so and add nothing.
-- Do not edit or delete older entries. To correct one, add a new entry that names the old one.
-- Do not store secrets, tokens, or personal data.
+- Older entries stay as they are. To correct one, add a new entry that names the old one.
 
-## Step 4: Report
-
-Tell the user the file path and the entry title in one sentence. Do not commit the file.
+Then tell the user the file path and the entry title in one sentence. Do not commit the file.

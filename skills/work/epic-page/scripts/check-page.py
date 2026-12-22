@@ -13,94 +13,84 @@ Exit code 1 when a problem exists.
 """
 import sys
 from html.parser import HTMLParser
+from pathlib import Path
 
 STATUS = {"st-todo": "To do", "st-wip": "In progress", "st-done": "Done"}
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
 
 
-class Page(HTMLParser):
-    def __init__(self):
-        super().__init__(convert_charrefs=True)
-        self.ids, self.anchors, self.links, self.refs = set(), [], [], set()
-        self.stack = []  # open tags: (tag, classes, attrs)
-        self.tasks = []  # [id, criteria count, types text]
-        self.badge = None  # [classes, text] of the open status badge
-        self.ty = None  # text of the open .ty pill
+class Element:
+    """A tag with its attributes, all the text in it and all the elements in it, at any depth."""
 
-    def inside(self, tag, cls):
-        return any(t == tag and cls in c for t, c, _ in self.stack)
+    def __init__(self, tag, attrs):
+        self.tag, self.attrs, self.text, self.inner = tag, attrs, "", []
+        self.classes = (attrs.get("class") or "").split()
+
+    def find(self, tag, cls=None):
+        return [e for e in self.inner if e.tag == tag and (cls is None or cls in e.classes)]
+
+
+class Page(HTMLParser):
+    """Reads a page into `root`, an element that holds every other one."""
+
+    def __init__(self, html):
+        super().__init__()
+        self.root = Element("", {})
+        self.open = [self.root]
+        self.feed(html)
+        self.close()
 
     def handle_starttag(self, tag, attrs):
-        a = dict(attrs)
-        cls = (a.get("class") or "").split()
-        if a.get("id"):
-            self.ids.add(a["id"])
-        href = a.get("href") or ""
-        if tag == "a" and href.startswith("#") and len(href) > 1:
-            self.anchors.append(href[1:])
-        if tag == "a" and href.startswith("http"):
-            (self.refs.add(href) if self.inside("ol", "refs") else self.links.append(href))
-        if tag == "details" and "spec" in cls:
-            self.tasks.append([a.get("id", "?"), 0, ""])
-        if tag == "li" and self.tasks and self.inside("ul", "ac") and self.inside("details", "spec"):
-            self.tasks[-1][1] += 1
-        if "st" in cls and tag == "span":
-            self.badge = [cls, ""]
-        if "ty" in cls and tag == "span":
-            self.ty = ""
+        element = Element(tag, dict(attrs))
+        for outer in self.open:
+            outer.inner.append(element)
         if tag not in VOID:
-            self.stack.append((tag, cls, a))
+            self.open.append(element)
 
     def handle_endtag(self, tag):
-        while self.stack:
-            t, cls, _ = self.stack.pop()
-            if t == "span" and "st" in cls and self.badge:
-                self.check_badge()
-            if t == "span" and "ty" in cls and self.ty is not None:
-                if self.tasks and self.inside("details", "spec") and not self.tasks[-1][2]:
-                    self.tasks[-1][2] = self.ty
-                self.ty = None
-            if t == tag:
-                break
+        if tag in [e.tag for e in self.open]:  # <br/> also calls this, and br is never open
+            while self.open.pop().tag != tag:
+                pass
 
     def handle_data(self, data):
-        if self.badge:
-            self.badge[1] += data
-        if self.ty is not None:
-            self.ty += data
-
-    def check_badge(self):
-        cls, text = self.badge
-        self.badge = None
-        kind = [c for c in cls if c.startswith("st-")]
-        if len(kind) != 1 or kind[0] not in STATUS:
-            problems.append(f"status: badge with class {' '.join(cls)}")
-        elif text.strip() != STATUS[kind[0]]:
-            problems.append(f"status: {kind[0]} shows '{text.strip()}'")
+        for outer in self.open:
+            outer.text += data
 
 
-problems = []
+def problems(page):
+    """Yields one line for each rule that the page breaks."""
+    ids = {e.attrs.get("id") for e in page.inner}
+    urls = sorted({a.attrs.get("href") or "" for a in page.find("a")})
+    listed = {a.attrs.get("href") for refs in page.find("ol", "refs") for a in refs.find("a")}
+    for url in urls:
+        if url.startswith("#") and url != "#" and url[1:] not in ids:
+            yield f"anchor: {url} has no id"
+    for url in urls:
+        if url.startswith("http") and url not in listed:
+            yield f"ref: {url} is not in References"
+
+    for badge in page.find("span", "st"):
+        kinds, text = [c for c in badge.classes if c.startswith("st-")], badge.text.strip()
+        if len(kinds) != 1 or kinds[0] not in STATUS:
+            yield f"status: badge with class {' '.join(badge.classes)}"
+        elif text != STATUS[kinds[0]]:
+            yield f"status: {kinds[0]} shows '{text}'"
+
+    tasks = page.find("details", "spec")
+    for task in tasks:
+        if not any(criteria.find("li") for criteria in task.find("ul", "ac")):
+            yield f"criteria: {task.attrs.get('id')} has no acceptance criteria"
+    if tasks and not any("QA" in pill.text for pill in tasks[-1].find("span", "ty")):
+        yield f"tests: the last task {tasks[-1].attrs.get('id')} is not type QA"
 
 
 def main(argv):
-    if len(argv) != 2:
-        print(__doc__.split("\n\n")[1])
-        return 2
-    page = Page()
-    with open(argv[1], encoding="utf-8") as f:
-        page.feed(f.read())
-    for x in sorted(set(page.anchors) - page.ids):
-        problems.append(f"anchor: #{x} has no id")
-    for url in sorted(set(page.links) - page.refs):
-        problems.append(f"ref: {url} is not in References")
-    for tid, count, _ in page.tasks:
-        if count == 0:
-            problems.append(f"criteria: {tid} has no acceptance criteria")
-    if page.tasks and "QA" not in page.tasks[-1][2]:
-        problems.append(f"tests: the last task {page.tasks[-1][0]} is not type QA")
-    print("\n".join(problems) if problems else "OK")
-    return 1 if problems else 0
+    if len(argv) != 1:
+        sys.exit(__doc__)
+    found = list(problems(Page(Path(argv[0]).read_text(encoding="utf-8")).root))
+    print("\n".join(found) or "OK")
+    return 1 if found else 0
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+    sys.exit(main(sys.argv[1:]))

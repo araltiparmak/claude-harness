@@ -26,7 +26,7 @@ Terms: <the 3 to 6 terms people use for this epic: service names, reason codes, 
 ## The page
 
 - Artifact: <URL> (slug `<slug>`), version `<version>`, read mode `<owner|users|org|public>`, epic colour `<hex>`. Write the new version after each publish.
-- Source: `page/body.html`, `page/index.html`, `page/img/`, `page/img/src/*.d2`.
+- Source: `page/index.html`, `page/css/site.css`, `page/img/`, `page/img/src/*.d2`.
 - Update flow: <the steps, only where they differ from epic-page>.
 
 ## Team
