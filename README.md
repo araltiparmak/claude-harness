@@ -9,7 +9,7 @@ A Claude Code setup as code: a set of skills, settings and global instructions, 
 ```mermaid
 flowchart LR
   H["claude-harness<br/>(this repo, public)"]
-  D["diagram<br/>(a skill with its own repo)"]
+  D["diagram, trailer<br/>(skills with their own repo)"]
   U(["scripts/update/update.sh"])
   C["~/.claude<br/>skills/ · settings.json · CLAUDE.md"]
   H --> U
@@ -24,7 +24,7 @@ flowchart LR
   linkStyle default stroke:#64748b,stroke-width:2px
 ```
 
-`update.sh` pulls this repo and [diagram](https://github.com/araltiparmak/diagram), which it clones beside this one the first time, then:
+`update.sh` pulls this repo, [diagram](https://github.com/araltiparmak/diagram) and [trailer](https://github.com/araltiparmak/trailer), which it clones beside this one the first time, then:
 
 - **Skills:** symlinks every skill into `~/.claude/skills/`, so a pull is all an update needs. Skills from anywhere else are left alone.
 - **Settings:** puts the entries of [`claude/settings.json`](claude/settings.json) into `~/.claude/settings.json` and leaves every other entry there alone. If one of its own entries was changed in the live file since the last run, the script names it and writes nothing, so no setting is lost silently. The model is the exception: `/model` writes it during normal use, so the next run puts back the repo's model.
@@ -54,7 +54,7 @@ Skills sit in group folders; `update.sh` links each one into `~/.claude/skills/`
 |---|---|
 | [diagram](https://github.com/araltiparmak/diagram) | In its own repo. Draws pictures that explain software architecture to senior engineers, for technical docs, a PR, a design document or a page that another skill builds. SVG and PNG, with AWS icons, hand-drawn by default or clean |
 | [slides](skills/show/slides/SKILL.md) | Builds presentation decks (PNG slides or a presentable HTML page) from a JSON spec for a company-wide audience: summary, KPIs, trends, before and after, next steps, or bold one-message slides on bright colour |
-| [trailer](skills/show/trailer/SKILL.md) | Builds a movie-themed HTML slide deck as an Artifact, in one of five film themes (machine, noir, western, dojo, chisel), each with its own typeface and live scene, ending in rolling film credits |
+| [trailer](https://github.com/araltiparmak/trailer) | In its own repo. Builds an HTML slide deck that plays like a movie trailer, in one of seven themes, each with its own typeface and a live scene behind the slides ([demo](https://araltiparmak.github.io/trailer/)) |
 
 ### Dev
 
@@ -85,6 +85,7 @@ Install any of the skills above with [skills.sh](https://skills.sh):
 ```bash
 npx skills@latest add araltiparmak/claude-harness
 npx skills@latest add araltiparmak/diagram
+npx skills@latest add araltiparmak/trailer
 ```
 
 `react-app` ships its own scaffolder, [`cra.sh`](skills/dev/react-app/cra.sh). It needs Node 24, and creates projects in the folder named by `CRA_DIR` (default `~/dev`).

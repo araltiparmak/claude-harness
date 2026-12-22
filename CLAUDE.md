@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-This repo holds a Claude Code setup: general-purpose skills (`skills/<group>/<name>/`), settings and global instructions (`claude/`), and `scripts/update/update.sh`, which installs all of it into `~/.claude`. The repo is public. Anything tied to private projects, accounts or data goes in a separate private repo with its own install script. A skill can also have its own public repo, like `diagram`: `update.sh` clones it beside this repo and links it from there, so edit it in that clone. `update.sh` touches only the skills of these repos and this repo's settings.
+This repo holds a Claude Code setup: general-purpose skills (`skills/<group>/<name>/`), settings and global instructions (`claude/`), and `scripts/update/update.sh`, which installs all of it into `~/.claude`. The repo is public. Anything tied to private projects, accounts or data goes in a separate private repo with its own install script. A skill can also have its own public repo, like `diagram` and `trailer`: `update.sh` clones it beside this repo and links it from there, so edit it in that clone. `update.sh` touches only the skills of these repos and this repo's settings.
 
 ## Language
 
