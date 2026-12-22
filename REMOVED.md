@@ -71,3 +71,15 @@ git checkout 4de2a45 -- skills/worklog/flow.mmd skills/worklog/flow.png
 ```
 
 - Copy the parts you want back by hand; `usage_of` took the rows of `context.rows` as a second argument.
+
+## epic-page: pull requests section, done boxes, phone tables
+
+The page had a Pull requests section with one card per repo, closed boxes for met needs, closed risks and done Later items, and tables that turned into cards on a phone. Removed because each task already shows its PRs, the boxes held only history, and the phone tables needed a copy of the column name in every cell.
+
+```bash
+git show 18a632c:skills/work/epic-page/template.html
+git show 18a632c:skills/work/epic-page/template.css   # .prs, .prcard and .stack
+git show 18a632c:skills/work/epic-page/build.md       # the rows of the section table
+```
+
+- Copy the parts you want back by hand.

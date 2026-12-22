@@ -5,7 +5,7 @@ The page gives one estimate for the whole epic: the token cost in dollars and th
 ## On the page
 
 - The estimate goes on the hero line as plain text: the cost window and the focus days with the used cost right after the cost window ("$150-200 estimated, used $X · 9 focus days"). Nothing else.
-- The page has no Estimate section and no paragraph of assumptions. The epic notes hold the assumptions.
+- The epic notes hold the assumptions.
 
 ## Models and cost
 
