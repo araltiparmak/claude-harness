@@ -1,0 +1,24 @@
+# The shared look. A source starts with `...@style`; render.sh puts this file in.
+# Blue = ours, grey = outside, green = new, red = removed or failing.
+vars: { d2-config: { layout-engine: tala; sketch: true; pad: 48 } }   # a source can set its own layout-engine
+classes: {
+  # what a part is
+  box: { style: { fill: "#dbeafe"; stroke: "#2563eb"; font-size: 26; border-radius: 8 } }
+  store: { shape: cylinder; style: { fill: "#dbeafe"; stroke: "#2563eb"; font-size: 26 } }
+  icon: { shape: image; width: 80; height: 80; style.font-size: 24; label.near: outside-bottom-center }
+  outside: { style: { fill: "#f1f5f9"; stroke: "#94a3b8"; font-size: 26; border-radius: 8 } }
+  group: { style: { fill: "#f8fafc"; stroke: "#94a3b8"; font-size: 26; border-radius: 10 } }
+  tier: { style: { fill: "#ffffff"; stroke: "#cbd5e1"; stroke-dash: 3; font-size: 22; border-radius: 8 } }
+  table: { shape: sql_table; style: { fill: "#2563eb"; stroke: "#ffffff"; font-color: "#ffffff"; font-size: 24 } }
+  phase: { style: { fill: "#f8fafc"; stroke: "#94a3b8"; font-size: 22 } }
+  note: { style: { fill: "#fef9c3"; stroke: "#ca8a04"; stroke-width: 1; font-size: 22 } }
+  title: { shape: text; near: top-center; style: { font-size: 36; bold: true } }
+  # what the story says about it, after the kind: { class: [box; new] }
+  new: { style: { fill: "#dcfce7"; stroke: "#16a34a"; stroke-width: 3 } }
+  gone: { style: { fill: "#fee2e2"; stroke: "#dc2626"; stroke-dash: 4 } }
+  # arrows: solid = the sender waits, dashed = it does not
+  call: { style: { font-size: 22; font-color: "#1e293b"; italic: false; stroke-width: 2 } }
+  async: { style: { font-size: 22; font-color: "#1e293b"; italic: false; stroke-width: 2; stroke-dash: 4 } }
+  added: { style: { stroke: "#16a34a"; stroke-width: 4; font-color: "#166534"; bold: true } }
+  cut: { style: { font-size: 22; stroke: "#dc2626"; stroke-width: 2; stroke-dash: 4; font-color: "#b91c1c"; italic: false } }
+}

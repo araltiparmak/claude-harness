@@ -1,0 +1,21 @@
+# One failure, played through to recovery.
+...@style
+shape: sequence_diagram
+
+orders: Orders { class: box }
+db: Database { class: box }
+relay: Relay { class: [box; new] }
+sns: SNS { class: outside }
+
+orders -> db: "order + event" { class: call }
+down: SNS is down { class: phase
+  relay -> db: "read unsent" { class: call }
+  relay -> sns: "publish fails" { class: cut }
+  relay."the event stays unsent" { class: note }
+}
+back: SNS is back { class: phase
+  relay -> db: "read unsent again" { class: call }
+  relay -> sns: "publish" { class: call }
+  sns -> relay: "confirmed" { class: async }
+  relay -> db: "mark as sent" { class: call }
+}

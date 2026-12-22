@@ -83,3 +83,15 @@ git show 18a632c:skills/work/epic-page/build.md       # the rows of the section 
 ```
 
 - Copy the parts you want back by hand.
+
+## diagram: interactive HTML pages
+
+The diagram skill could write an interactive page (hover, click, filter) and turn any HTML file into a PNG. Removed because the skill makes pictures, and another skill builds the page around them.
+
+```bash
+git fetch origin pull/19/head
+git checkout c6e2226 -- skills/work/diagram/html.md
+git show c6e2226:skills/work/diagram/scripts/render.sh   # the html) case
+```
+
+- Copy the `html)` case into `render.sh` by hand, and add the row for `.html` to the table in `SKILL.md`.

@@ -1,50 +1,52 @@
 ---
 name: diagram
-description: Draws technical diagrams as SVG and PNG with Mermaid and D2 (architecture, sequence, ER, state, flow, gantt), optionally in a hand-drawn whiteboard style, for PR descriptions, docs and knowledge sharing. Use when the user asks for a diagram, flowchart, architecture or sequence diagram, a data model picture, a whiteboard or Excalidraw-style sketch, or a diagram image to paste into a PR or doc. Slides and results visuals belong to the slides skill.
+description: Draws pictures that explain software architecture to senior engineers, for a chat, a pull request, a design document or a page that another skill builds. SVG and PNG, hand-drawn by default (whiteboard, Excalidraw style) or clean. Use when the user asks for a diagram, an architecture, flow, sequence, state or data model picture, a gantt chart, a mind map, or to explain a system, a change or a design choice visually. Slides and results visuals belong to the slides skill.
 ---
 
 # Diagram
 
-Write a source file, render it with `scripts/render.sh`, fix what its checks print, look at the preview, repeat. The source file is the deliverable alongside the image: it stays editable and diffable.
+Your readers are senior engineers. They know what a queue is. They want to know what this one guarantees, what happens when it stops, and what it cost.
 
-## Pick the tool
+## 1. Find the claim
 
-| Job | Source | Tool | Read |
-|---|---|---|---|
-| Flow, sequence, ER, state, gantt | `.mmd` | Mermaid | `mermaid.md` |
-| Architecture with nested groups (accounts, VPCs, services) | `.d2` | D2 | `d2.md` |
-| AWS architecture with official service icons | `.d2` | D2 with `icon:` | `d2.md` |
-| Whiteboard look (hand-drawn, like Excalidraw), for drafts and discussions | `.d2` | D2, rendered with `SKETCH=1` | `d2.md` |
-| Services passing messages in a chain | `.d2` and `.mmd` | D2 route + Mermaid sequence | `d2.md` (Message chains), `mermaid.md` |
-| Hover, click, filters | `.html` | D3 or Mermaid from cdnjs | Interactive output below |
+1. Read the code, the diff or the document. Done means: for every arrow you plan to draw, you have opened the line of code or config that makes it true. An arrow you infer is an assumption: say so in the text.
+2. Write the **claim**: one sentence with a verb, which a reader could dispute. "An order can no longer be saved without its event", not "Order architecture". It is the heading over the picture.
+3. Pick the picture by the question the reader is asking. One picture answers one question.
 
-Read only the file for the tool you picked. Draw a pure topic hierarchy (mind map, study map) as a Mermaid `mindmap`. **Sequence diagrams are always Mermaid. Architecture diagrams are always D2**, with icons when it is AWS. Default to Mermaid for a plain flow; reach for D2 when boxes must nest. **Flows run left to right**: Mermaid `flowchart LR`, D2 `direction: right`. A slide, KPI tile or results visual is a `slides` job, even when it is one slide.
+| The reader asks | Draw | Start from `examples/` |
+|---|---|---|
+| What changed, and is it safe? | the parts, green for new and red for removed | `outbox/outbox.d2` |
+| Why this option? | the same, once per option, green on the difference | `outbox/outbox.d2` |
+| What happens when X fails? Who waits? | a sequence that plays the failure through to recovery | `outbox/outage.d2` |
+| How do the parts fit? Which steps, which states? | the parts, steps or states, in groups | `aws-icons.d2` |
+| Which service hears about what? | the route through topics and queues | `message-chain.d2` |
+| Which data? | tables | `order-data.d2` |
+| When? | gantt | `roadmap.mmd` |
+| Which ideas belong together? | Mermaid `mindmap` | |
 
-## Steps
+Read `d2.md` before a `.d2`, and `mermaid.md` before a `.mmd`. For a pull request, a design document, or two pictures or more, read `delivery.md` first.
 
-1. Check the tool exists (`command -v mmdc d2`). Chrome is needed for `.mmd` and `.html`. Missing tools: ask before `brew install d2`; Mermaid runs through `npx` with no install.
-2. Write the source to `diagrams-out/<name>.<ext>` in the project, or the scratchpad when the user wants a throwaway.
-3. Run `scripts/render.sh <source> [out-dir]`. It ends with the PNG's size and aspect, then one line per problem: `WIDE` (wider than 3:1), `BLANK` (nothing drawn, or a syntax error picture), `CLIPPED` (text cut off or outside the picture), `OVERLAP` (two labels on top of each other), `SMALL` (text under 10 px at 1000 px wide, the size a reader sees in a PR). Fix every one and render again before reading anything.
-4. Read `<name>.preview.png`, once per clean render: 1000 px on its long edge, about half the tokens of the full PNG. Open the full PNG only when the preview cannot settle a question. Done means: the picture shows the mechanism the user asked for, no edge label touches a box (the checks compare labels only with labels), aspect near 16:9 or square and never wider than 3:1 (4:1 for a gantt or timeline).
-5. Report the path of the PNG. Do not show a `.d2` file to the user: do not print its content and do not list its path. Keep the file on disk. Give the path of a `.mmd` source only when the user asks for it.
+## 2. Draw
 
-## Delivery
+1. Write the source to `diagrams-out/` in the project, or to the scratchpad for a throwaway. A reader gets the picture in ten seconds: at most about 8 parts, labels of one to three words, and the names the code uses. Every arrow says what travels. What it guarantees goes in the text.
+2. Run `scripts/render.sh <source> [out-dir]`. It prints the files, the size, and `OK` or one line per problem (`WIDE`, `SMALL`, `STRUCK`). Fix every problem before you open an image. It needs `d2` (ask before `brew install d2`), and Chrome, Edge or Chromium (`CHROME=/path` overrides); Mermaid runs through `npx`.
+3. Read `<name>.preview.png`, the picture as a page shows it. Open the full PNG only when the preview cannot settle a question.
 
-PNG is the default; the SVG beside it is for PRs and docs that zoom.
+## 3. Try to reject it
 
-- Pull requests: GitHub renders fenced `mermaid` blocks natively, but not D2. So:
-  - D2 diagram (every AWS-icon architecture): attach the rendered SVG, which zooms without blur, plus a 2x PNG. `gh pr create|edit|comment --attach file.svg` uploads it (gh 2.99 or newer; it rewrites a `![alt](./file.svg)` reference in the body to the uploaded asset). Commit the `.d2` source, not only the image.
-  - Sequence, flow, state, ER: a fenced `mermaid` block in the description. The source stays reviewable in the PR. GitHub draws it with its own theme, so the colours come from `classDef` in the source (`mermaid.md`, Colour).
-  - Architecture that must render natively (no image): a Mermaid `flowchart` with `subgraph` groups. It has no service icons.
+Read the picture and its text as the reviewer who wants to block this change, and answer from them alone:
 
-## Interactive output
+- Which mark on the picture proves the claim?
+- Stop each part the claim leans on, then crash it between two steps; look first where one step saves state and another acts on it. What is lost, repeated or late?
+- Do any two sentences, numbers or names disagree, with each other or with the code?
+- What did this cost, and what was the other option?
+- Which box could go without hurting the claim? Remove it.
 
-Ship one self-contained `.html` with libraries from `cdnjs.cloudflare.com` at pinned versions. Open it in the browser to check it. The same page publishes as a Claude Artifact, which loads scripts from cdnjs; when the claude-artifacts tools are available, `guide` with topic `diagrams` holds the SVG mechanics.
+Fix what you cannot answer, and render again. Done means every answer is in the picture or its text, or named there as an open question.
 
-## Environment
+## 4. Deliver
 
-`render.sh` finds Chrome, Edge or Chromium itself; set `CHROME=/path` to override. On a locked-down machine with no installs, HTML plus Chrome is the path that always works: write Mermaid inside an HTML page that loads it from cdnjs, then render the `.html` to PNG.
+A flaw that step 3 found in the system itself is news: open your answer with it, before the picture.
 
-## Examples
-
-`examples/` holds a working source for each tool and diagram kind; start from the closest one.
+- **In a chat:** the claim, the path of the PNG, and any assumption. Mention the source only when asked.
+- **For another skill, which builds the page:** write the files to the folder it names. Give it for each picture the path of the SVG, the claim, the alt text, and one sentence for each numbered arrow.
