@@ -34,7 +34,7 @@ Built a one-page brief that explained a feature to developers, testers and a PM:
 git checkout 632c9fb -- skills/visuals/explain
 ```
 
-- Move it into a group folder (`skills/work/` holds the diagram skill now) and point the `render=` line of its `scripts/build.sh` at `skills/work/diagram/scripts/render.sh`.
+- Move it into a group folder (`skills/show/` holds the diagram skill now) and point the `render=` line of its `scripts/build.sh` at `skills/show/diagram/scripts/render.sh`.
 - Add its row to the README skill table.
 
 ## diagrams: page.sh

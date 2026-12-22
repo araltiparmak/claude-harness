@@ -2,7 +2,7 @@
 .idea/
 .claude/settings.local.json
 __pycache__/
-skills/work/diagram/icons/
+skills/show/diagram/icons/
 todo.md
 skills/worklog/demo.py
 skills/worklog/demo.json
