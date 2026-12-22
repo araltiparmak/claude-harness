@@ -34,13 +34,13 @@ class Sorting(Base):
         quiet(store.save, store.PARENTS, {"ABC-3": "ABC-4", "ABC-4": "ABC-3"})
         self.assertEqual(tickets.Jira().top("ABC-3"), "ABC-3")
 
-    def test_ticket_wins_over_an_epic_named_with_it(self):
-        (t,) = self.collect([session(1, ["ABC-9", "ABC-1"])])["tickets"]
-        self.assertEqual(t.key, "ABC-1")
+    def test_a_main_ticket_wins_over_a_sub_task_and_both_over_an_epic(self):
+        for keys, picked in ((["ABC-9", "ABC-2"], "ABC-2"), (["ABC-9", "ABC-2", "ABC-3"], "ABC-3")):
+            self.assertEqual(tickets.Jira().pick(keys), picked)
 
     def test_session_takes_the_ticket_of_the_pull_request_from_its_branch(self):
         data = self.collect([session(1, branches=["feature-x"])], opened=[pr(4, "fixes ABC-1", "feature-x")])
-        self.assertEqual([t.key for t in data["tickets"]], ["ABC-1"])
+        self.assertEqual([(t.key, [p["title"] for p in t.own.prs]) for t in data["tickets"]], [("ABC-1", ["PR 4"])])
 
     def test_a_branch_of_an_earlier_pull_request_still_names_its_ticket(self):
         data = self.collect([session(1, branches=["feature-y"])], earlier=[pr(3, "ABC-4 label", "feature-y")])
@@ -67,7 +67,9 @@ class Sorting(Base):
         rows = [{**session(1, branches=["mock"]), "cwd": str(repo)}, {**session(2, branches=["side"]), "cwd": str(repo)},
                 {**session(3), "cwd": str(repo)}]
         data = self.collect(rows, opened=[pr(4, "ABC-1 export", "feat/ABC-1-export"), pr(5, "ABC-4", "fix-label")])
-        self.assertEqual(data["ticket_of"], {"s1": "ABC-1", "s2": "ABC-4", "s3": ""})  # main leads to every branch
+        self.assertEqual([(t.key, t.own.titles) for t in data["tickets"]],
+                         [("ABC-1", ["Session 1"]), ("ABC-4", ["Session 2"])])
+        self.assertEqual([r["id"] for r in data["unmapped"]], ["s3"])  # main leads to every branch
 
     def test_a_key_in_the_session_title_counts(self):
         (t,) = self.collect([{**session(1), "title": "ABC-3 typo on the page"}])["tickets"]
@@ -173,9 +175,9 @@ class Sorting(Base):
         data = self.collect(rows)
         self.assertEqual([(r["id"], r["day"]) for r in data["unmapped"]], [("s1", "2026-11-01")])
 
-    def test_a_sub_task_session_counts_for_its_parent(self):
-        data = self.collect([session(1, ["ABC-2"]), session(2), session(3, ["ABC-3"])])
-        self.assertEqual(data["ticket_of"], {"s1": "ABC-1", "s2": "", "s3": "ABC-3"})
+    def test_a_sub_task_alone_opens_the_box_of_its_parent(self):
+        (t,) = self.collect([session(1, ["ABC-2"])])["tickets"]
+        self.assertEqual((t.key, t.own.cost, list(t.subs), list(t.repos)), ("ABC-1", 0, ["ABC-2"], ["api"]))
 
 
 if __name__ == "__main__":

@@ -98,7 +98,7 @@ def hook_command(script):
 
 def has_hook(claude):
     """Whether Claude Code settings run worklog.py record when a session ends."""
-    return bool(re.search(r'worklog\.py\W*\s+record', json.dumps(claude.get("hooks", {}).get("SessionEnd", []))))
+    return bool(re.search(r'worklog\.py\W*\srecord', json.dumps(claude.get("hooks", {}).get("SessionEnd", []))))
 
 
 def with_hook(claude, command):

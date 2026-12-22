@@ -1,76 +1,64 @@
 """How the sessions used Claude, from the ledger alone: measures gives the figures, and tips gives what to try
 when a figure crosses its line in TIPS."""
-from collections import defaultdict
 from operator import ge, gt, lt
 
-from ledger import BIG_CONTEXT, SENT, TOKENS, cost
+from ledger import BIG_CONTEXT, SENT, add_tokens, cost
 
 TOP = 10  # the most expensive sessions listed
 MIN_SESSIONS = 5  # fewer sessions than this give no tips
 
 
+def over(part, whole):
+    """part / whole, None when there is nothing to divide by."""
+    return part / whole if whole else None
+
+
+def share(rows, field, part):
+    """The part of the cost, over the rows that recorded the field."""
+    known = [r for r in rows if field in r]
+    return over(sum(part(r) for r in known), sum(cost(r) for r in known))
+
+
 def token_totals(rows):
     """{model: {in, out, read, write}} over the rows."""
-    tokens = defaultdict(lambda: dict.fromkeys(TOKENS, 0))
+    totals = {}
     for r in rows:
-        for model, t in r.get("tokens_by_model", {}).items():
-            for kind in TOKENS:
-                tokens[model][kind] += t[kind]
-    return {m: t for m, t in tokens.items() if any(t.values())}
+        for model, tokens in r.get("tokens_by_model", {}).items():
+            add_tokens(totals, model, tokens)
+    return {m: t for m, t in totals.items() if any(t.values())}
 
 
-def context_stats(rows):
-    """The context sizes of the sessions that recorded them."""
-    contexts = [r for r in rows if "context" in r]
-    peaks = [r["context"]["peak"] for r in contexts]
-    return {"sessions": len(contexts), "avg": sum(r["context"]["avg"] for r in contexts) // max(len(contexts), 1),
-            "peak_avg": sum(peaks) // max(len(peaks), 1), "peak": max(peaks, default=0),
-            "big": sum(p > BIG_CONTEXT for p in peaks)}
-
-
-def question(r):
-    """A session that changed no files and reviewed nothing."""
-    return not (r["edits"] or r["review"])
-
-
-def ratio(rows, part, whole, field):
-    """part over whole, summed over the rows whose context recorded the field; None when none did."""
-    known = [r for r in rows if field in r.get("context", {})]
-    total = sum(whole(r) for r in known)
-    return sum(part(r) for r in known) / total if total else None
+def context_stats(contexts):
+    """The sizes of the contexts the sessions recorded."""
+    peaks, n = [c["peak"] for c in contexts], max(len(contexts), 1)
+    return {"sessions": len(contexts), "avg": sum(c["avg"] for c in contexts) // n, "peak_avg": sum(peaks) // n,
+            "peak": max(peaks, default=0), "big": sum(p > BIG_CONTEXT for p in peaks)}
 
 
 def measures(rows):
     """How the sessions used tokens and how smoothly they went. A share is of cost over the sessions that
     recorded the field, and an average is over the rated sessions; None when none did."""
     tokens = token_totals(rows)
-    sent = sum(t[k] for t in tokens.values() for k in SENT)
+    contexts = [r["context"] for r in rows if "context" in r]
+    counted = [c for c in contexts if "replies" in c]
     rated = [r for r in rows if "prompts" in r]  # rows recorded before these were kept have none
-
-    def share(field, part):
-        known = [r for r in rows if field in r]
-        whole = sum(cost(r) for r in known)
-        return sum(part(r) for r in known) / whole if whole else None
-
-    def per_session(field):
-        return sum(field(r) for r in rated) / len(rated) if rated else None
+    prompts = sum(r["prompts"] for r in rated)
     return {
         "cost": sum(cost(r) for r in rows), "sessions": len(rows), "tokens": tokens,
-        "cache_hit": sum(t["read"] for t in tokens.values()) / sent if sent else None,
-        "big": share("context", lambda r: cost(r) if r["context"]["peak"] > BIG_CONTEXT else 0),
-        "subagents": share("subagent_cost", lambda r: r["subagent_cost"]),
-        "idle": share("edits", lambda r: cost(r) if question(r) else 0),
+        "cache_hit": over(sum(t["read"] for t in tokens.values()), sum(t[k] for t in tokens.values() for k in SENT)),
+        "big": share(rows, "context", lambda r: cost(r) if r["context"]["peak"] > BIG_CONTEXT else 0),
+        "subagents": share(rows, "subagent_cost", lambda r: r["subagent_cost"]),
+        "idle": share(rows, "edits", lambda r: 0 if r["edits"] or r["review"] else cost(r)),
         "rated": len(rated),
-        "prompts": per_session(lambda r: r["prompts"]),
-        "interrupted": per_session(lambda r: r["interrupts"] > 0),
-        "context": context_stats(rows),
-        "compacted": sum(r["context"]["compactions"] > 0 for r in rows if "context" in r),
-        "late": ratio(rows, lambda r: r["context"]["over200"], lambda r: r["context"]["replies"], "replies"),
+        "prompts": over(prompts, len(rated)),
+        "interrupted": over(sum(r["interrupts"] > 0 for r in rated), len(rated)),
+        "context": context_stats(contexts),
+        "compacted": sum(c["compactions"] > 0 for c in contexts),
+        "late": over(sum(c["over200"] for c in counted), sum(c["replies"] for c in counted)),
         "switched": sum(r.get("switches", 0) > 0 for r in rows),
         "paused": sum(r.get("pauses", 0) > 0 for r in rows),
         "lines": [sum(r["lines"][i] for r in rows if "lines" in r) for i in (0, 1)],
-        "out_per_prompt": (sum(t["out"] for r in rated for t in r.get("tokens_by_model", {}).values())
-                           / sum(r["prompts"] for r in rated)) if sum(r["prompts"] for r in rated) else None,
+        "out_per_prompt": over(sum(t["out"] for t in token_totals(rated).values()), prompts),
         "top": sorted(rows, key=lambda r: -cost(r))[:TOP]}
 
 

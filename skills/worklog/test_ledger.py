@@ -1,9 +1,11 @@
 """Tests for ledger.py: transcripts, prices and the hook."""
+import io
 import json
 import unittest
 
 import ledger
 import page
+import worklog
 from testkit import Base, session
 
 
@@ -23,9 +25,11 @@ class Ledger(Base):
             return [{"type": "user", "timestamp": "2026-11-01T09:00:00Z", "cwd": "/x",
                      "message": {"role": "user", "content": text}}, reply]
         skill = {"type": "tool_use", "name": "Skill", "input": {"skill": "pr-review"}}
+        shell = {"type": "tool_use", "name": "Bash", "input": {"command": "gh pr review 12 --approve"}}
         found = [ledger.Session(self.transcript(t, f"t{i}")).result()["review"] for i, t in enumerate(
-            [lines("<command-name>/pr-review</command-name> 12"), lines("review 12", skill), lines("/pr-review-ish")])]
-        self.assertEqual(found, [True, True, False])
+            [lines("<command-name>/pr-review</command-name> 12"), lines("review 12", skill), lines("go on", shell),
+             lines("/pr-review-ish")])]
+        self.assertEqual(found, [True, True, True, False])
 
     def test_a_transcript_gives_prompts_interrupts_errors_and_active_time(self):
         def user(t, content, **more):
@@ -38,15 +42,16 @@ class Ledger(Base):
             "id": "m3", "model": "<synthetic>", "content": [{"type": "text", "text": "API Error: Connection lost"}],
             "usage": {"input_tokens": 0, "output_tokens": 0}}}
         path = self.transcript([
+            user("2026-11-01T08:59:30Z", "<command-name>/clear</command-name>"),
             user("2026-11-01T09:00:00Z", "Fix ABC-1 please"), reply("2026-11-01T09:01:00Z", 1),
             user("2026-11-01T09:02:00Z", [{"type": "tool_result", "is_error": True, "content": "denied"}]),
             user("2026-11-01T09:03:00Z", [{"type": "text", "text": "[Request interrupted by user]"}]),
-            user("2026-11-01T10:00:00Z", "<command-name>/clear</command-name>"),
             user("2026-11-01T10:00:30Z", "This session is being continued... [Request interrupted by user]",
                  isCompactSummary=True),
-            user("2026-11-01T10:01:00Z", "try again"), api_error, reply("2026-11-01T10:02:00Z", 2)])
+            user("2026-11-01T10:01:00Z", "try again"), api_error, user("2026-11-01T10:01:40Z", "once more"),
+            reply("2026-11-01T10:02:00Z", 2)])
         row = ledger.Session(path).result()
-        self.assertEqual((row["prompts"], row["interrupts"], row["errors"]), (2, 1, 1))
+        self.assertEqual((row["prompts"], row["interrupts"], row["errors"]), (3, 1, 1))
         self.assertEqual((row["active"], row["prompt"], row["keys"]), (5.0, "Fix ABC-1 please", ["ABC-1"]))
         self.assertEqual((list(row["models"]), row["context"]["avg"]), (["Opus"], 10))
 
@@ -61,10 +66,13 @@ class Ledger(Base):
         path = self.transcript([
             reply("2026-11-01T09:00:00Z", 1, "claude-opus-5-5", 50_000, edit, write),
             reply("2026-11-01T09:01:00Z", 2, "claude-sonnet-5-5", 160_000),
-            reply("2026-11-01T11:00:00Z", 3, "claude-sonnet-5-5", 210_000)])
+            reply("2026-11-01T11:00:00Z", 3, "claude-sonnet-5-5", 210_000),
+            reply("2026-11-01T11:01:00Z", 4, "claude-sonnet-5-5", 100_000)])
         row = ledger.Session(path).result()
-        self.assertEqual((row["lines"], row["switches"], row["pauses"]), ([6, 2], 1, 1))
-        self.assertEqual((row["context"]["replies"], row["context"]["over150"], row["context"]["over200"]), (3, 2, 1))
+        self.assertEqual((row["edits"], row["lines"], row["switches"], row["pauses"]), (True, [6, 2], 1, 1))
+        self.assertEqual(row["context"],
+                         {"peak": 210_000, "avg": 130_000, "compactions": 0, "replies": 4, "over200": 1})
+        self.assertEqual(row["tokens_by_model"]["Sonnet"], {"in": 470_000, "out": 15, "read": 0, "write": 0})
 
     def test_a_shell_command_that_writes_a_file_counts_as_an_edit(self):
         def ran(command):
@@ -140,7 +148,10 @@ class Ledger(Base):
                              "usage": {"input_tokens": 100_000, "output_tokens": 0}}}
         ledger.CLAUDE_STATE.write_text(json.dumps({"projects": {"/a": {"lastSessionId": "s1", "lastModelUsage": {
             "claude-opus-5-5": {"costUSD": 0.5, "inputTokens": 125_000}}}}}))
-        ledger.record(self.transcript([reply], "s1"))
+        path = self.transcript([reply], "s1")
+        self.patch(worklog.os, fork=lambda: 0, setsid=lambda: None)  # what runs detached runs here
+        self.patch(worklog.sys, stdin=io.StringIO(json.dumps({"transcript_path": str(path)})))
+        worklog.record([])
         row = json.loads(ledger.LEDGER.read_text())
         self.assertEqual((row["cost"], row["tokens_by_model"]["Opus"]["in"]), (0.5, 125_000))
 

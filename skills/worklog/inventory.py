@@ -103,20 +103,26 @@ def plugin_tokens(root):
                for f in root.glob(pattern))
 
 
-def plugins():
-    """The enabled plugins: the installed ones that enabledPlugins turns on (a project one once per project, where it
-    counts as enabled), then the ones synced from claude.ai, unless enabledPlugins turns them off."""
-    enabled = load(SETTINGS).get("enabledPlugins", {})
-    found = []
+def installed_plugins(enabled):
+    """The installed plugins that enabledPlugins turns on. A project one counts as enabled, once per project."""
     for plugin_id, installs in load(PLUGINS / "installed_plugins.json").get("plugins", {}).items():
         for install in installs:
             project = install.get("projectPath") or ""
             if project or enabled.get(plugin_id):
-                found.append(Plugin(plugin_id.split("@")[0], "plugin, project" if project else "plugin",
-                                    Path(install["installPath"]), plugin_id, project))
+                yield Plugin(plugin_id.split("@")[0], "plugin, project" if project else "plugin",
+                             Path(install["installPath"]), plugin_id, project)
+
+
+def plugins():
+    """The enabled plugins: the installed ones, then the ones synced from claude.ai that have no namesake before them,
+    unless enabledPlugins turns them off."""
+    enabled = load(SETTINGS).get("enabledPlugins", {})
+    found = list(installed_plugins(enabled))
+    names = {p.name for p in found}
     for root in sorted(p for p in PLUGINS.glob("synced/*/*") if p.is_dir()):
         name = root.name.split("~")[0]
-        if enabled.get(f"{name}@synced", True) and name not in {p.name for p in found}:
+        if name not in names and enabled.get(f"{name}@synced", True):
+            names.add(name)
             found.append(Plugin(name, "plugin, account", root, f"{name}@synced", ""))
     return found
 
@@ -137,31 +143,34 @@ def servers():
 
 
 def loaded():
-    """{server: tokens} of the newest session that loaded MCP servers: its deferred tool names (mcp__<server>__<tool>)
-    and its instructions blocks, as the session held them last. A compaction announces every one again, so each
-    counts once. A server shows by name in tools and by title in instructions ("claude.ai Context7" for
-    claude_ai_Context7, "plugin:claude-platform:docs" for plugin_claude-platform_docs)."""
-    sessions = sorted(PROJECTS.glob("*/*.jsonl"), key=lambda f: f.stat().st_mtime, reverse=True) \
-        if PROJECTS.is_dir() else []
-    for file in sessions:
-        held = {}  # (attachment type, tool name or title): (server, characters)
-        for delta in attachments(file):
-            kind = delta.get("type")
-            for name in delta.get("removedNames", []):
-                held.pop((kind, name), None)
-            if kind == "deferred_tools_delta":
-                for name in delta.get("addedNames", []):
-                    if name.startswith("mcp__"):
-                        held[kind, name] = (name.split("__")[1], len(name) + 1)
-            elif kind == "mcp_instructions_delta":
-                for title, block in zip(delta.get("addedNames", []), delta.get("addedBlocks", [])):
-                    held[kind, title] = (re.sub(r"[^\w-]", "_", title), len(block))
-        chars = Counter()
-        for server, n in held.values():
-            chars[server] += n
+    """{server: tokens} of the newest session that loaded MCP servers."""
+    for file in sorted(PROJECTS.glob("*/*.jsonl"), key=lambda f: f.stat().st_mtime, reverse=True):
+        chars = server_chars(file)
         if chars:
             return {name: -(-n // CHARS) for name, n in chars.items()}
     return {}
+
+
+def server_chars(file):
+    """{server: characters} of one transcript: its deferred tool names (mcp__<server>__<tool>) and its instructions
+    blocks, as the session held them last. A compaction announces every one again, so each counts once. A server
+    shows by name in tools and by title in instructions ("claude.ai Context7" for claude_ai_Context7,
+    "plugin:claude-platform:docs" for plugin_claude-platform_docs)."""
+    held = {}  # (attachment type, tool name or title): (server, characters)
+    for delta in attachments(file):
+        kind, names = delta.get("type"), delta.get("addedNames", [])
+        for name in delta.get("removedNames", []):
+            held.pop((kind, name), None)
+        if kind == "deferred_tools_delta":
+            held.update({(kind, name): (name.split("__")[1], len(name) + 1)
+                         for name in names if name.startswith("mcp__")})
+        elif kind == "mcp_instructions_delta":
+            held.update({(kind, title): (re.sub(r"[^\w-]", "_", title), len(block))
+                         for title, block in zip(names, delta.get("addedBlocks", []))})
+    chars = Counter()
+    for server, n in held.values():
+        chars[server] += n
+    return chars
 
 
 def attachments(file):
@@ -174,7 +183,7 @@ def attachments(file):
                 continue
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def history(file):
     """(when it was added, the folder names it had) for a SKILL.md: from git, renames followed; outside git or not
     yet committed, the file's creation time and no names. (None, no names) for a missing file."""

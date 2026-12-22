@@ -100,10 +100,12 @@ class Jira:
     def pick(self, keys):
         """One key for the keys a session or pull request names: the first main ticket, else the first
         sub-task. An epic is taken only when nothing else is named."""
-        epics = [k for k in keys if self.issue(k).get("type", "").lower() == "epic"]
-        rest = [k for k in keys if k not in epics]
-        main = next((k for k in rest if not self.issue(k).get("subtask")), rest[0] if rest else "")
-        return main or (epics[0] if epics else "")
+        def rank(key):
+            issue = self.issue(key)
+            if issue.get("type", "").lower() == "epic":
+                return 2
+            return 1 if issue.get("subtask") else 0
+        return min(keys, key=rank, default="")
 
     def save(self):
         if self.cache:
@@ -120,8 +122,7 @@ def keys_in(text):
 def keys_of(row):
     """The ticket keys a session names, filtered by the prefixes configured now; its branches and its title are
     scanned again, so a prefix added later also counts for sessions recorded before."""
-    found = [k.upper() for k in row["keys"] + KEY.findall(" ".join(row["branches"] + [row.get("title") or ""]))]
-    return [k for k in dict.fromkeys(found) if KEY.fullmatch(k) and k not in IGNORE]
+    return keys_in(" ".join([*row["keys"], *row["branches"], row.get("title") or ""]))
 
 
 def reviewed(row):
@@ -242,6 +243,20 @@ def pull_requests(since, until, reuse=False):
     return prs
 
 
+def name_pulls(prs, issues):
+    """Gives each pull request the key it is about (sub) and the ticket above that key (ticket), '' when it names
+    none. Returns the tickets by branch, for the rule ticket: {(repo, branch): ticket, branch: {the tickets of all
+    pull requests from a branch of that name}}."""
+    by_branch = {}
+    for pr in prs:
+        pr["sub"] = issues.pick(keys_in(pr["text"]))
+        pr["ticket"] = issues.top(pr["sub"])
+        if pr["ticket"]:
+            by_branch[pr["repo"], pr["branch"]] = pr["ticket"]
+            by_branch.setdefault(pr["branch"], set()).add(pr["ticket"])
+    return by_branch
+
+
 def collect(since, until, reuse=False):
     """The period's sessions sorted into tickets, as plain data. Every session lands in exactly one place: a
     ticket, code reviews, tooling (a session in tooling_repos with no ticket), or other work. reuse: see
@@ -252,52 +267,39 @@ def collect(since, until, reuse=False):
         sys.exit(f"no sessions from {since} to {until}")
     prs = {kind: [pr for pr in found if pr["repo"] not in EXCLUDE_REPOS]
            for kind, found in pull_requests(since, until, reuse).items()}
-    issues, tickets, reviews, unmapped = Jira(), {}, Work(), []
+    issues, chosen = Jira(), store.saved(store.MAPPED)
+    by_branch = name_pulls(prs["opened"] + prs["earlier"], issues)
+    tickets, reviews, unmapped = {}, Work(), []
     other, tooling = defaultdict(Work), defaultdict(Work)  # {repo: Work}
-    ticket_of = {}  # session id: the ticket its box shows, or ''
 
-    def on(key):
+    def part(key, repo):
+        """Where the work on a key goes: its part of the box of its ticket, which also gets the repo."""
         top = issues.top(key)
         if top not in tickets:
             tickets[top] = Ticket(top, issues)
-        return tickets[top]
+        tickets[top].repos[repo] = None
+        return tickets[top].part(key)
 
-    chosen = store.saved(store.MAPPED)
-    by_branch = {}  # (repo, branch): ticket, and branch: {tickets of the pull requests from a branch of that name}
-    for pr in prs["opened"] + prs["earlier"]:
-        pr["sub"] = issues.pick(keys_in(pr["text"]))
-        pr["ticket"] = issues.top(pr["sub"])
-        if pr["ticket"]:
-            by_branch[pr["repo"], pr["branch"]] = pr["ticket"]
-            by_branch.setdefault(pr["branch"], set()).add(pr["ticket"])
-    for row in rows:
-        rule = ticket(row, by_branch, issues)
-        review = reviewed(row) and not row["edits"]
-        mapped = "" if review or chosen.get(row["id"]) == store.SKIP else chosen.get(row["id"], "")
-        named = rule or mapped  # map only places what would be Other work
-        ticket_of[row["id"]] = ""
+    for row in rows:  # the first rule that matches wins, in the order of the README
+        repo, named, mapped = repo_of(row), ticket(row, by_branch, issues), chosen.get(row["id"], store.SKIP)
         if named:
-            t = on(named)
-            ticket_of[row["id"]] = t.key
-            t.part(named).add(row, mapped=not rule)
-            t.repos[repo_of(row)] = None
-        elif review:
+            part(named, repo).add(row)
+        elif reviewed(row) and not row["edits"]:
             reviews.add(row)
-        elif repo_of(row) in TOOLING_REPOS:
-            tooling[repo_of(row)].add(row)
+        elif mapped != store.SKIP:
+            part(mapped, repo).add(row, mapped=True)
+        elif repo in TOOLING_REPOS:
+            tooling[repo].add(row)
         else:
-            other[repo_of(row)].add(row)
+            other[repo].add(row)
             unmapped.append(row)
     for pr in prs["opened"]:  # the earlier ones only lent their branches
         if pr["ticket"]:
-            t = on(pr["sub"])
-            t.part(pr["sub"]).prs.append(pr)
-            t.repos[pr["repo"]] = None
+            part(pr["sub"], pr["repo"]).prs.append(pr)
     issues.save()
     return {"since": since, "until": until, "rows": rows, "other": other, "tooling": tooling, "unmapped": unmapped,
             "prs": prs, "reviews": reviews, "sessions": len(rows), "total": sum(cost(r) for r in rows),
             "excluded": excluded, "recorded": recorded,  # recorded: every session in the ledger
             "guessed": sum((Counter(r.get("guessed")) for r in rows), Counter()),
             "minutes": sum(r.get("active", 0) for r in rows), "timed": sum("active" in r for r in rows),
-            "notes": store.saved(store.NOTES), "jira": issues, "ticket_of": ticket_of,
-            "tickets": list(tickets.values())}
+            "notes": store.saved(store.NOTES), "jira": issues, "tickets": list(tickets.values())}

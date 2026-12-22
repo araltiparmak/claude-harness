@@ -121,22 +121,19 @@ def prepare(args):
     data = tickets.collect(since, until)  # no measures: prepare does not show them
     chosen = {} if "--all" in args else store.saved(store.MAPPED)
     sessions = [r for r in data["unmapped"] if r["id"] not in chosen]
-    found = data["tickets"]
-    shown = {w.key for t in found for w in t.works}
+    shown = {w.key for t in data["tickets"] for w in t.works}
     assigned, busy = jira_lists(data["jira"], since, until, sorted({r["day"] for r in sessions}))
     noted, offered = store.saved(store.NOTED), {}
-    out = [note_item(t, data["notes"].get(t.key, ""), noted, offered) for t in found]
-    if not offered and not (sessions and (found or assigned or any(busy.values()))):
+    found = {"sessions": [session_item(r) for r in sessions], "in_progress": busy,
+             "tickets": [note_item(t, data["notes"].get(t.key, ""), noted, offered) for t in data["tickets"]],
+             "assigned": {key: summary for key, summary in assigned.items() if key not in shown}}
+    to_map = sessions and (found["tickets"] or found["assigned"] or busy)
+    if not offered and not to_map:
         report(args)
         return
     if offered:
         store.save(store.NOTED, offered, say=False)
-    print(json.dumps({
-        "sessions": [session_item(r) for r in sessions],
-        "in_progress": {d: issues for d, issues in busy.items() if issues},
-        "tickets": out,
-        "assigned": {key: issue for key, issue in assigned.items() if key not in shown}},
-        separators=(",", ":"), ensure_ascii=False))
+    print(json.dumps(found, separators=(",", ":"), ensure_ascii=False))
 
 
 def session_item(r):
@@ -173,7 +170,7 @@ def short(text):
 
 def jira_lists(issues, since, until, days):
     """({key: summary} of the issues assigned to you and updated in the period, {day: {key: summary}} of those in
-    progress on each day), from Jira searches that run at the same time. A past day's list is kept in
+    progress on each day that had any), from Jira searches that run at the same time. A past day's list is kept in
     in_progress.json, since it does not change."""
     cache, today = store.saved(store.BUSY), str(date.today())
     ask = [d for d in days if d not in cache or d >= today]
@@ -184,7 +181,8 @@ def jira_lists(issues, since, until, days):
     keep = {d: v for d, v in fresh.items() if d < today}
     if keep:
         store.save(store.BUSY, keep, say=False)
-    return mappable(updated.result()), {d: fresh.get(d, cache.get(d, {})) for d in days}
+    busy = {d: fresh.get(d, cache.get(d)) for d in days}
+    return mappable(updated.result()), {d: issues for d, issues in busy.items() if issues}
 
 
 def mappable(issues):
@@ -220,7 +218,21 @@ def pairs(args, usage_line):
     return list(zip(args[::2], args[1::2]))
 
 
-# ---- context
+def save_tickets(args):
+    found = pairs(args, "map SESSION KEY [SESSION KEY...]")
+    store.save(store.MAPPED, {session_id(start): checked(key, skip=True) for start, key in found})
+
+
+def save_notes(args):
+    store.save(store.NOTES, {checked(key): text for key, text in pairs(args, "note KEY TEXT [KEY TEXT...]")})
+
+
+def save_parents(args):
+    found = pairs(args, "parent CHILD PARENT [CHILD PARENT...]")
+    store.save(store.PARENTS, {checked(c): checked(p) for c, p in found if c.upper() != p.upper()})
+
+
+# ---- context, record
 
 def show_context(args):
     """Prints context.py's table of what loads into sessions, with the uses of every session (exclude_repos too)
@@ -231,34 +243,26 @@ def show_context(args):
     print(context.table(context.rows(*usage.uses_of(usage.recent(ledger.refresh(), days))), days))
 
 
+def record(_):
+    """The SessionEnd hook, which Claude Code gives very little time: the reading runs detached (macOS, Linux)."""
+    path = json.load(sys.stdin).get("transcript_path")
+    if path and Path(path).exists() and os.fork() == 0:
+        os.setsid()
+        ledger.record(Path(path))
+
+
+COMMANDS = {
+    "report": report, "prepare": prepare, "map": save_tickets, "note": save_notes, "parent": save_parents,
+    "context": show_context, "check": lambda _: configure.check(), "record": record,
+    "setup": lambda _: configure.setup(os.path.abspath(__file__)),  # keeps the link it runs through, for the hook
+}
+
+
 def main():
-    command, args = (sys.argv[1] if len(sys.argv) > 1 else ""), sys.argv[2:]
-    if command == "record":
-        path = json.load(sys.stdin).get("transcript_path")
-        # Claude Code gives a SessionEnd hook very little time, so the parsing runs detached (macOS, Linux).
-        if path and Path(path).exists() and os.fork() == 0:
-            os.setsid()
-            ledger.record(Path(path))
-    elif command == "report":
-        report(args)
-    elif command == "prepare":
-        prepare(args)
-    elif command == "map":
-        store.save(store.MAPPED, {session_id(s): checked(k, skip=True)
-                                  for s, k in pairs(args, "map SESSION KEY [SESSION KEY...]")})
-    elif command == "note":
-        store.save(store.NOTES, {checked(k): text for k, text in pairs(args, "note KEY TEXT [KEY TEXT...]")})
-    elif command == "parent":
-        store.save(store.PARENTS, {checked(c): checked(p) for c, p in pairs(args, "parent CHILD PARENT [CHILD PARENT...]")
-                                   if c.upper() != p.upper()})
-    elif command == "context":
-        show_context(args)
-    elif command == "check":
-        configure.check()
-    elif command == "setup":
-        configure.setup(os.path.abspath(__file__))  # keeps the link it runs through, for the hook
-    else:
+    command = COMMANDS.get(sys.argv[1] if len(sys.argv) > 1 else "")
+    if not command:
         sys.exit(__doc__)
+    command(sys.argv[2:])
 
 
 if __name__ == "__main__":

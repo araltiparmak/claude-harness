@@ -114,9 +114,9 @@ def ticket_cell(key, summary, mapped):
     return key, jira_link(key), summary + (f" · {plural(mapped, 'session')} mapped by /worklog" if mapped else "")
 
 
-def bar_cell(shown, value, top):
-    """A table cell: what is shown, over a bar as long as value is against top."""
-    bar = tag("span", "", class_="c1", style=f"width:{value / max(top, 0.01) * 100:.1f}%")
+def bar_cell(shown, value, top, slot=1):
+    """A table cell: what is shown, over a bar in the colour of slot, as long as value is against top."""
+    bar = tag("span", "", class_=f"c{slot}", style=f"width:{value / max(top, 0.01) * 100:.1f}%")
     return [html.escape(str(shown)) + tag("div", [bar], class_="bar")]
 
 
@@ -193,6 +193,7 @@ class Page:
     def __init__(self, data):
         self.data = data
         self.groups = self.grouped()
+        self.merged = sum(pr["status"] == "merged" for pr in data["prs"]["opened"])
 
     # -- building blocks
 
@@ -257,7 +258,7 @@ class Page:
 
         def s(n):
             return "" if n == 1 else "s"
-        merged, reviewed = sum(pr["status"] == "merged" for pr in prs["opened"]), len(prs["reviewed"])
+        merged, reviewed = self.merged, len(prs["reviewed"])
         touched = {t.key for t in tickets}  # reviews for others do not count
         tiles = [(len(touched), f"ticket{s(len(touched))} worked on", touched),
                  (merged, f"pull request{s(merged)} merged, of {len(prs['opened'])} opened", prs["opened"]),
@@ -276,7 +277,7 @@ class Page:
     def overview(self):
         """The groups as a table, after a bar and legend that split the cost between them."""
         rows = list(self.groups.values())
-        top, total = max([g["cost"] for g in rows] + [0.01]), sum(g["cost"] for g in rows) or 0.01
+        top, total = max((g["cost"] for g in rows), default=0), sum(g["cost"] for g in rows) or 0.01
 
         def share(g):
             if not g["cost"]:
@@ -284,10 +285,6 @@ class Page:
             part = g["cost"] / total
             return "<1%" if part < 0.005 else f"{part:.0%}"
 
-        def spend(g):
-            bar = tag("div", [tag("span", "", class_=f"c{g['slot']}", style=f"width:{g['cost'] / top * 100:.1f}%")],
-                      class_="bar")
-            return [html.escape(money(g["cost"])) + bar]
         shown = [g for g in rows if paid(g["cost"])]
         split = tag("div", [tag("span", "", class_=f"c{g['slot']}", style=f"flex-grow:{g['cost'] / total:.4f}",
                                 title=f"{g['name']}: {share(g)}") for g in shown], class_="split")
@@ -295,7 +292,7 @@ class Page:
                             for g in shown], class_="legend")
         head = ["Group", "Tickets", "Repos/Folders", "Time", "Share", "Cost"]
         body = [[[dot(g["slot"]) + html.escape(g["name"])], g["tickets"], g["repos"], hours(g["minutes"]), share(g),
-                 spend(g)] for g in rows]
+                 bar_cell(money(g["cost"]), g["cost"], top, g["slot"])] for g in rows]
         intro = "Where the work went, by kind. A share is the group's part of the session cost."
         return self.section("Overview", intro, split + legend + self.grid(head, body))
 
@@ -320,11 +317,11 @@ class Page:
         label = f"{t.key} {t.own.summary}".strip()
         title = [tag("a", label, href=jira_link(t.key))] if JIRA_URL else label
         titles = list(dict.fromkeys(pr["title"] for w in t.works for pr in w.prs))
-        intro = notes[t.key] + " " if t.key in notes else ""
         names = list(t.repos)
-        intro += (f"Repos: {', '.join(names[:3])}" + (f" and {len(names) - 3} more" if len(names) > 3 else "") + "."
-                  if names else "")
-        intro += f" Pull requests: {'; '.join(titles)}." if 0 < len(titles) <= FOLD else ""
+        more = f" and {len(names) - 3} more" if len(names) > 3 else ""
+        intro = f"{notes.get(t.key, '')} Repos: {', '.join(names[:3])}{more}."
+        if 0 < len(titles) <= FOLD:
+            intro += f" Pull requests: {'; '.join(titles)}."
         return self.section(title, intro.strip(), self.grid(head, rows, [""] + ["sub"] * len(t.subs)),
                             usd=t.cost, slot=slot)
 
@@ -384,54 +381,73 @@ class Page:
             body.append(boxed("reviews", "Code reviews", intro, *self.review_groups(prs["reviewed"])))
         return body
 
-    # -- how you use Claude (your page only)
+    def review_groups(self, reviewed):
+        """The reviewed pull requests in one collapsible group per status: draft, open, closed, then merged, each
+        by date. Merged, the long finished list, starts folded."""
+        groups = []
+        for status in REVIEW_ORDER:
+            group = [pr for pr in reviewed if pr["status"] == status]
+            if group:
+                head = tag("summary", status_cell(status) + [tag("span", f" {len(group)}", class_="count")])
+                table = self.grid(["Reviewed", "Pull request"],
+                                  [[day(pr["date"]), (pr["title"], pr["url"], f"{pr['repo']} · {pr['author']}")]
+                                   for pr in group])
+                groups.append(tag("details", [head, table], **({} if status == "merged" else {"open": "open"})))
+        return groups
 
-    def using_claude(self):
-        """Tips, then the measures, then the most expensive sessions: what to change, and where to look."""
-        d = self.data
-        m = d["measures"]
-        merged = sum(pr["status"] == "merged" for pr in d["prs"]["opened"])
-        worked = d["tickets"]
-        self.advice = (tag("ul", [tag("li", [tag("strong", found) + " " + html.escape(todo)]) for found, todo in d["tips"]],
-                      class_="tips") if d["tips"] else
-                  tag("p", "Every measure is within its line. Nothing to change this period.", class_="intro"))
-        rows = [["Sessions", m["sessions"]],
+    # -- how you use Claude
+
+    def suggestions(self):
+        """What to try, from the tips."""
+        tips = [tag("li", [tag("strong", found) + " " + html.escape(todo)]) for found, todo in self.data["tips"]]
+        advice = tag("ul", tips, class_="tips") if tips else tag(
+            "p", "Every measure is within its line. Nothing to change this period.", class_="intro")
+        return self.section("Suggestions", "What to change first, from the measures below.", advice)
+
+    def measures(self):
+        """The measures as [name, value] rows: the main ones, and the less important ones."""
+        m, merged, tickets = self.data["measures"], self.merged, self.data["tickets"]
+        prompts = m["prompts"]
+        main = [["Sessions", m["sessions"]],
                 ["Cache hit rate (cache reads / all input)", pct(m["cache_hit"])],
                 [f"Share of cost in sessions past {BIG_CONTEXT // 1000}k context", pct(m["big"])],
                 ["Share of cost in sessions that changed nothing", pct(m["idle"])],
-                ["Prompts per session", f"{m['prompts']:.1f}" if m["prompts"] is not None else "-"],
+                ["Prompts per session", "-" if prompts is None else f"{prompts:.1f}"],
                 ["Prompts per merged pull request",
-                 f"{m['prompts'] * m['rated'] / merged:.0f}" if m["prompts"] is not None and merged else "-"],
+                 "-" if prompts is None or not merged else f"{prompts * m['rated'] / merged:.0f}"],
                 ["Sessions compacted", m["compacted"]],
                 ["Replies with more than 200k context", pct(m["late"])],
                 ["Sessions with a break over an hour", m["paused"]],
                 ["Sessions that changed model", m["switched"]],
                 ["Lines added / deleted by edits", f"{m['lines'][0]:,} / {m['lines'][1]:,}"]]
         minor = [["Cost per merged pull request", money(m["cost"] / merged) if merged else "-"],
-                 ["Cost per ticket", money(sum(t.cost for t in worked) / len(worked)) if worked else "-"],
+                 ["Cost per ticket", money(sum(t.cost for t in tickets) / len(tickets)) if tickets else "-"],
                  ["Share of cost in subagents", pct(m["subagents"])],
                  ["Sessions you interrupted", pct(m["interrupted"])],
                  ["Output tokens per prompt", f"{m['out_per_prompt']:,.0f}" if m["out_per_prompt"] else "-"]]
-        top_rows = [[day(r["day"]), (r["title"] or r["prompt"][:80] or "(no title)", "", repo_of(r)),
-                     amount(r["context"]["peak"]) if "context" in r else "-",
-                     r.get("prompts", "-"), r.get("interrupts", "-"), r.get("errors", "-"), money(cost(r))]
-                    for r in m["top"]]
-        top_head = ["Date", "Session", "Peak context", "Prompts", "Interrupts", "Failed tools", "Cost"]
-        top = self.grid(top_head, top_rows[:FOLD])
-        if len(top_rows) > FOLD:
-            top += tag("details", [tag("summary", f"Show the other {len(top_rows) - FOLD}"),
-                                   self.grid(top_head, top_rows[FOLD:])])
+        return main, minor
+
+    def top_sessions(self):
+        """The most expensive sessions, the ones after the first FOLD folded."""
+        head = ["Date", "Session", "Peak context", "Prompts", "Interrupts", "Failed tools", "Cost"]
+        rows = [[day(r["day"]), (r["title"] or r["prompt"][:80] or "(no title)", "", repo_of(r)),
+                 amount(r["context"]["peak"]) if "context" in r else "-",
+                 r.get("prompts", "-"), r.get("interrupts", "-"), r.get("errors", "-"), money(cost(r))]
+                for r in self.data["measures"]["top"]]
+        parts = [tag("h3", f"The {len(rows)} most expensive sessions"), self.grid(head, rows[:FOLD])]
+        if len(rows) > FOLD:
+            parts.append(tag("details", [tag("summary", f"Show the other {len(rows) - FOLD}"),
+                                         self.grid(head, rows[FOLD:])]))
+        return parts
+
+    def using_claude(self):
+        """The measures, then the most expensive sessions: where to look."""
         intro = ("From your sessions alone, for your own learning. Rows recorded before a measure was kept do not "
                  "count for it.")
-        return self.section("Using Claude well", intro,
-                            tag("h3", "Measures"), self.grid(["Measure", "This period"], rows),
-                            tag("details", [tag("summary", "Less important measures"),
-                                            self.grid(["Measure", "This period"], minor)]),
-                            tag("h3", f"The {len(m['top'])} most expensive sessions"), top)
-
-    def suggestions(self):
-        """What to try, from the tips, in a box of its own."""
-        return self.section("Suggestions", "What to change first, from the measures below.", self.advice)
+        head, (main, minor) = ["Measure", "This period"], self.measures()
+        fold = tag("details", [tag("summary", "Less important measures"), self.grid(head, minor)])
+        return self.section("Using Claude well", intro, tag("h3", "Measures"), self.grid(head, main), fold,
+                            *self.top_sessions())
 
     def tokens_and_context(self):
         """Context sizes with the peak of each session, tokens per model, and cost per day."""
@@ -454,32 +470,17 @@ class Page:
                        for name, t in models]),
             tag("h3", "Cost per day by model"), daily_chart(usage["daily"], d["since"], d["until"]))
 
-    def review_groups(self, reviewed):
-        """The reviewed pull requests in one collapsible group per status: draft, open, closed, then merged, each
-        by date. Merged, the long finished list, starts folded."""
-        groups = []
-        for status in REVIEW_ORDER:
-            group = [pr for pr in reviewed if pr["status"] == status]
-            if group:
-                head = tag("summary", status_cell(status) + [tag("span", f" {len(group)}", class_="count")])
-                table = self.grid(["Reviewed", "Pull request"],
-                                  [[day(pr["date"]), (pr["title"], pr["url"], f"{pr['repo']} · {pr['author']}")]
-                                   for pr in group])
-                groups.append(tag("details", [head, table], **({} if status == "merged" else {"open": "open"})))
-        return groups
-
     def misc(self):
         """The skills, MCP servers and subagents the sessions used, most used first; then what loaded into the
         sessions but was not used in the last UNUSED_DAYS days, with what it cost, the total at the right of the
         title."""
-        usage = self.data["usage"]
-        parts = []
+        usage, parts = self.data["usage"], []
         for kind, head in {"skill": "Skill", "mcp": "MCP server", "agent": "Subagent"}.items():
             if usage.get(kind):
                 rows = most_used(usage[kind])
                 parts.append(self.grid([head, "Uses", "Sessions"], [[name, bar_cell(n, n, rows[0][1][0]), sessions]
                                                                      for name, (n, sessions) in rows]))
-        unused = usage.get("unused") or []
+        unused = usage["unused"]
         total = sum(u["usd"] or 0 for u in unused)
         if unused:
             parts += [tag("h3", "Loaded but not used"),
@@ -500,13 +501,11 @@ class Page:
                                tag("p", f"{day(d['since'])} to {day(d['until'])}", class_="period")]),
                 tag("div", [tag("div", [tag("strong", n), tag("span", label)], class_="tile")
                             for n, label in self.headline()], class_="tiles")]
-        measures = self.using_claude()  # builds self.advice
-        body += [self.suggestions(), measures, *self.work(), self.tokens_and_context(), self.misc()]
+        body += [self.suggestions(), self.using_claude(), *self.work(), self.tokens_and_context(), self.misc()]
         body.append(tag("footer", "Sources: Jira, GitHub and the records Claude Code keeps on this computer. "
                         f"Time is active time in sessions: a gap over {IDLE} minutes counts as a break, and sessions "
-                        "that ran side by side add up. "
-                        + "Costs are what the sessions would cost at Claude API list prices. "
-                        + f"Generated on {day(date.today())}."))
+                        "that ran side by side add up. Costs are what the sessions would cost at Claude API list "
+                        f"prices. Generated on {day(date.today())}."))
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(Template(TEMPLATE.read_text()).substitute(
             title=f"Work summary, {day(d['since'])} to {day(d['until'])}", body="\n".join(b for b in body if b)))

@@ -1,4 +1,4 @@
-"""Tests for the commands in worklog.py and configure.py: map, period, check, setup and prepare."""
+"""Tests for the commands in worklog.py and configure.py: map, note, parent, period, check, setup and prepare."""
 import json
 import os
 import sys
@@ -21,6 +21,13 @@ class Commands(Base):
     def test_map_refuses_a_key_outside_the_prefixes(self):
         with self.assertRaises(SystemExit):
             w.checked("XYZ-1")
+
+    def test_note_and_parent_save_under_the_key_in_upper_case(self):
+        for args in (["note", "abc-1", "Shipped the export."], ["parent", "abc-4", "abc-3", "ABC-3", "abc-3"]):
+            self.patch(sys, argv=["worklog.py", *args])
+            quiet(w.main)
+        self.assertEqual(store.saved(store.NOTES), {"ABC-1": "Shipped the export."})
+        self.assertEqual(store.saved(store.PARENTS), {"ABC-4": "ABC-3"})  # a ticket is not its own parent
 
     def test_check_runs_on_a_fresh_machine(self):
         self.patch(configure, FILE=self.tmp / "none.json", JIRA_PREFIXES=[],
