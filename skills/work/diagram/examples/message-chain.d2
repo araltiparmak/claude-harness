@@ -1,7 +1,5 @@
-# Services talking through SNS and SQS: a few topics carry several message types,
-# and each consumer reads from its own queue subscribed to a topic.
-# The publish edge names the types a producer sends; a subscription edge names the types that queue listens to.
-# ELK puts every node one column right of what feeds it: consumers of one topic stand side by side in one column.
+# Services talking through SNS and SQS. The publish edge names the types a producer sends;
+# a subscription edge names the types that queue listens to.
 ...@style
 vars: { d2-config: { layout-engine: elk } }
 direction: right
@@ -16,7 +14,7 @@ shipping: Shipping { class: box }
 notify: Notifications { class: box }
 db1: invoices { class: icon; icon: ICONS/aws/dynamodb.svg }
 db2: shipments { class: icon; icon: ICONS/aws/dynamodb.svg }
-dlq: billing-orders-dlq { class: [box; gone] }
+dlq: billing-dlq { class: icon; icon: ICONS/aws/sqs.svg }
 
 orders -> t1: "order.created\norder.cancelled" { class: call }
 t1 -> q1: "order.created\norder.cancelled" { class: call }

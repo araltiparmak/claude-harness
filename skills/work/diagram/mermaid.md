@@ -1,15 +1,25 @@
 # Mermaid
 
-Read when the diagram is `.mmd`: a gantt, a mind map, a `mermaid` block that GitHub draws itself, or when the user asks for Mermaid. For everything else D2 is better (`d2.md`): it has the AWS icons and a layout you can steer.
+Only for a gantt, a mind map, a `mermaid` block that GitHub draws itself, or when the user asks for Mermaid. Everything else is D2.
 
-- Look: `render.sh` draws in the colours of `style.d2`, hand-drawn, so leave themes out of the source. `SKETCH=0` draws it clean. Mermaid itself keeps the boxes of a gantt and a sequence straight. GitHub ignores all this and draws a `mermaid` block in its own theme.
-- Sequence: with `autonumber`, the step badge covers the label of a self-message (`W->>W: render PDF`). Write that step as `Note over W: render PDF`.
-- Sequence: `Note over A,B` text longer than the gap between the lifelines overflows or drifts toward one side; keep it under about 35 characters. Use `autonumber` when the order is the point.
-- Failure: a sequence that plays one failure through to recovery says more than `alt` branches. End the lost message with `-x`, put the state it leaves in a `Note`, and go on until the system is right again.
-- Flow: always left to right, `flowchart LR`. Label every arrow with what flows; draw the failure path (dashed `-.->`). Break long labels with `<br/>`.
-- Flow longer than about 5 steps: one row gets wider than 3:1, so wrap it like lines of text. Split it into stages, one `subgraph` per stage with `direction LR`, and stack the stages with `flowchart TB` on the parent (`examples/long-flow.mmd`).
-- Flow: a `direction` inside a `subgraph` is ignored as soon as one of its nodes links to a node outside. To keep an inner `LR` row, link subgraph to subgraph (`req -- publish --> async`, with the subgraph ids), and keep each failure path inside its stage.
-- State: `direction TB`. Four states in a row with `LR` already come out about 7:1.
-- Colour: every flow box gets a fill by its kind (step, failure, result, external), through `classDef` and `class` (`examples/long-flow.mmd`), so the picture reads at a glance. Give each class a light fill, a darker stroke of the same hue, and a dark `color` for the text: GitHub draws Mermaid in its own light or dark theme, and in dark mode a light box with no `color` gets light text. Fill a `subgraph` with a see-through 8-digit hex (`style <id> fill:#94a3b81f,stroke:#94a3b8`) and no `color`: the theme's own edges and title then read on it in both modes, where an opaque light fill hides the light edges of dark mode. `rgba()` does not work in `style` or `classDef`, whose commas split the properties. In a sequence diagram, colour a group of participants with `box rgba(...)` or a phase with `rect rgba(...)` at about 0.15 alpha; an opaque light colour hides the theme's light text in dark mode.
-- Architecture: `architecture-beta` ships only five generic icons (cloud, database, disk, internet, server), all in one blue, so Lambda and SQS look alike, and edges cross labels. AWS icons need `registerIconPacks()` in page JavaScript, which GitHub does not run for you. Use D2 for AWS architecture; use a `flowchart` with `subgraph` groups when it must render natively.
-- Gantt: `done` is grey, `active` blue, planned white, `crit` red. Add `todayMarker off` unless the date matters; the marker cuts through the title. Start from `examples/roadmap.mmd`.
+`render.sh` draws it hand-drawn in the colours of `style.d2`, so leave themes out of the source. `SKETCH=0` draws it clean. The bars of a gantt and the boxes of a sequence stay straight.
+
+- **Gantt:** `done` is grey, `active` blue, planned white, `crit` red. Add `todayMarker off` unless the date matters; the marker cuts through the title.
+- **Mind map:** short nodes, at most three levels.
+
+## A block on GitHub
+
+GitHub draws the block in its own light or dark theme, without AWS icons. Render the same source with `render.sh` to check it.
+
+- Give every kind of box a light fill, a darker stroke and a dark text colour, or dark mode puts light text on it. Fill a group with see-through hex; `rgba()` does not work here.
+
+  ```
+  classDef step fill:#dbeafe,stroke:#2563eb,color:#0b1b3a
+  classDef fail fill:#fee2e2,stroke:#dc2626,color:#450a0a
+  classDef new fill:#dcfce7,stroke:#16a34a,color:#052e16
+  style intake fill:#94a3b81f,stroke:#94a3b8
+  ```
+
+- Flow: `flowchart LR`, a label on every arrow, failures dashed (`-.->`). More than about 5 steps: one `subgraph` per stage with `direction LR`, stacked by `flowchart TB`. Link subgraph to subgraph: one link from an inner node to the outside, and the inner `direction` is ignored.
+- States: `direction TB`; four states in a row are already too wide.
+- Sequence: number the messages in their text, because an `autonumber` badge can cover a label. End a lost message with `-x`. Keep a `Note over A,B` under about 35 characters, or it overflows.

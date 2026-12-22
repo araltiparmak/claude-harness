@@ -41,7 +41,7 @@ if (sketch) {
 await run('in.mmd', 'out.svg', {
   quiet: true, puppeteerConfig: JSON.parse(readFileSync('puppeteer.json', 'utf8')),
   parseMMDOptions: { backgroundColor: 'white', mermaidConfig, customFontCSS, fontEmbed: !sketch },
-});
+}).catch(error => { console.error(error.message.split(/\n.*https?:/)[0]); process.exit(1); });   // the parse error, without the stack
 if (sketch) {
   const face = `<style>@font-face{font-family:my-svg-hand;src:url(data:font/woff2;base64,${readFileSync('hand.woff2', 'base64')})}</style>`;
   writeFileSync('out.svg', readFileSync('out.svg', 'utf8').replace(/<svg[^>]*>/, tag => tag + face));

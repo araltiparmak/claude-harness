@@ -1,6 +1,6 @@
 # Delivery
 
-Read when the picture goes into a pull request or a design document, or when a story needs two pictures or more. Write the text as one Markdown file beside the sources and SVGs. Start from `examples/outbox/`.
+For a pull request, a design document, or a story of two pictures or more. Write the text as one Markdown file beside the sources and SVGs. Start from `examples/outbox/story.md`.
 
 ## The text
 
@@ -9,9 +9,9 @@ Read when the picture goes into a pull request or a design document, or when a s
 - A picture is a line of its own, `![what it shows](./name.svg)`. The alt text says what a reader who cannot see it needs.
 - One short line above the first picture is its key, such as "Green is new, red is removed."
 - Below the picture, a numbered list walks through it. Item 1 explains the arrow labelled `1. ...`, and so on: one or two short sentences on why, or on what a crash there does, then the file.
-- Cut words until it reads in a minute. A sentence that repeats the picture goes.
-- The same part has the same name, and the same colour where the tool allows it, in every picture.
+- A part keeps its name and colour in every picture.
 - End with what it costs, what was not chosen and why, and the open questions.
+- Cut until it reads in a minute. A sentence that repeats the picture goes.
 
 ## Pull request
 
@@ -19,8 +19,7 @@ The reader has the diff open and asks "what changed, and can it hurt us?" One pi
 
 - The claim is the PR title, so the body starts below `#`.
 - `gh pr create|edit --body-file <body.md> --attach <name>.svg` uploads the picture and rewrites its reference (gh 2.99 or newer). Commit the `.d2` source.
-- Mermaid can go in as a fenced `mermaid` block, which reviewers can comment on. GitHub draws it in its own theme (`mermaid.md`, Colour).
-- No image possible: a Mermaid `flowchart` with `subgraph` groups shows an architecture without icons.
+- Use a `mermaid` block (`mermaid.md`) only when an image is not possible, or when reviewers should comment on the source.
 
 ## Design document
 
