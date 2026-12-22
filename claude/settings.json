@@ -150,9 +150,7 @@
   },
   "enabledPlugins": {
     "frontend-design@claude-plugins-official": true,
-    "cowork-plugin-management@synced": false,
-    "design@synced": false,
-    "productivity@synced": false
+    "cowork-plugin-management@synced": false
   },
   "switchModelsOnFlag": false,
   "autoMode": {
