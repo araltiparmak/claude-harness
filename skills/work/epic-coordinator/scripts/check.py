@@ -2,219 +2,236 @@
 """The coordinator's check of one epic. It reads the epic's PRs from GitHub, compares them with the last run,
 applies the blocker rules, and writes the new state. It prints only what changed, so a quiet run costs one line.
 
-Usage: check.py <epic> [--cron] [--summary] [--full]
-  --cron     the scheduled run: stop outside the working hours. A run without it runs at any time.
-  --summary  after the changes, print the full status of every task and PR
-  --full     take a fresh snapshot of every PR, not only the changed ones
-  --usage-done  record that the epic page got today's usage, then stop
+Usage: check.py <epic> [--cron] [--summary]
+       check.py <epic> --usage-done
+  --cron        the scheduled run: stop outside the working hours. A run without it runs at any time.
+  --summary     after the changes, print the full status of every task and PR
+  --usage-done  only record that the epic page got today's usage
 
 Files, in $EPICS_DIR/<epic>/ (default ~/dev/docs/epics):
   epic.json   the config that people edit: tickets, tasks and their repos, hours, estimate
-  state.json  this script's memory: the PR snapshots, the open blockers, the task statuses, the last run
+  state.json  this script's memory: the PRs, the open blockers and nudges, the task statuses, the last run
 
 Output lines:
   No change since <time>.          nothing new; the caller stops
   Outside working hours.           only with --cron; the caller stops
   NEW repo#n <title>               a PR that the last run did not know
-  CHANGE repo#n <what>             a PR whose state, draft flag, CI or review changed
+  CHANGE repo#n <what>             a PR whose state, draft flag, CI, review or base changed
   BLOCKER repo#n <kind> <detail>   a blocker that the last run did not report
   SOLVED repo#n <kind>             a blocker of the last run that is gone
-  NUDGE repo#n <what>              a step that is due, for the user
+  NUDGE <where> <kind> <what>      a step that is due, for the user
   STATUS task-N <old> -> <new>     a task status to write to the epic page
-  USAGE due                        the daily usage update of the epic page is due
+  USAGE due                        the daily usage update of the epic page is due; a quiet tick asks once a day
 """
 import json
-import os
-import subprocess
 import sys
+import time
+from collections import Counter
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
+
+from epic import EPICS, brief, config, gh, names_ticket, pull_request
 
 STALE_THREAD = timedelta(hours=2)  # an open review thread with the reviewer's word last for this long needs the user
-QUERY = """query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){
-state isDraft reviewDecision mergeable updatedAt baseRefName headRefName title url
+MERGEABLE_WAIT = 2  # seconds; GitHub works out a conflict only when asked, and first answers UNKNOWN
+FIELDS = """state isDraft reviewDecision mergeable updatedAt baseRefName headRefName title url
 commits(last:1){nodes{commit{statusCheckRollup{state}}}}
-reviewThreads(first:100){nodes{isResolved path line comments(last:1){nodes{author{login} createdAt bodyText}}}}}}}"""
+reviewThreads(first:100){nodes{isResolved path line comments(last:1){nodes{author{login} createdAt bodyText}}}}"""
 CI = {"SUCCESS": "green", "FAILURE": "red", "ERROR": "red", "PENDING": "pending", "EXPECTED": "pending"}
 
 
-def gh(*args):
-    out = subprocess.run(["gh", *args], capture_output=True, text=True)
-    if out.returncode:
-        raise SystemExit(f"gh {' '.join(args[:3])} failed: {out.stderr.strip()}")
-    return json.loads(out.stdout or "null")
-
-
-def now():
-    return datetime.now(timezone.utc)
-
-
-def stamp(text):
-    return datetime.fromisoformat(text.replace("Z", "+00:00"))
-
-
 def in_hours(cfg):
-    local = datetime.now()
+    now = datetime.now()
     start, end = cfg.get("hours", [10, 16])
-    return local.weekday() < 5 and start <= local.hour < end
+    return now.weekday() < 5 and start <= now.hour < end
+
+
+def repo_of(key):
+    return key.split("#")[0]
 
 
 def listing(cfg, repo):
-    """{number: {number, title, updatedAt, state}} of the repo's PRs whose title or branch carries a ticket key."""
-    rows = gh("pr", "list", "-R", f"{cfg['owner']}/{repo}", "--state", "all", "--limit", "100",
-              "--json", "number,title,headRefName,updatedAt,state")
-    keys = [k.upper() for k in cfg["tickets"]]
-    return {str(r["number"]): r for r in rows
-            if any(k in (r["title"] + " " + r["headRefName"]).upper() for k in keys)}
+    """{"repo#number": updatedAt} of the repo's newest 100 PRs, those whose title or branch names a ticket."""
+    rows = json.loads(gh("pr", "list", "-R", f"{cfg['owner']}/{repo}", "--state", "all", "--limit", "100",
+                         "--json", "number,title,headRefName,updatedAt"))
+    return {f"{repo}#{r['number']}": r["updatedAt"] for r in rows
+            if names_ticket(cfg, f"{r['title']} {r['headRefName']}")}
 
 
-def snapshot(cfg, repo, number, me):
-    pr = gh("api", "graphql", "-f", f"query={QUERY}", "-F", f"o={cfg['owner']}", "-F", f"r={repo}",
-            "-F", f"n={number}")["data"]["repository"]["pullRequest"]
-    roll = (pr["commits"]["nodes"] or [{}])[0].get("commit", {}).get("statusCheckRollup") or {}
-    threads = []
-    for t in pr["reviewThreads"]["nodes"]:
-        last = (t["comments"]["nodes"] or [None])[0]
-        if t["isResolved"] or not last or (last["author"] or {}).get("login") == me:
-            continue
-        threads.append({"where": f"{t['path']}:{t['line']}", "by": (last["author"] or {}).get("login", "?"),
-                        "at": last["createdAt"], "text": " ".join(last["bodyText"].split())[:120]})
-    return {"title": pr["title"], "url": pr["url"], "state": pr["state"], "draft": pr["isDraft"],
-            "review": pr["reviewDecision"] or "", "mergeable": pr["mergeable"], "ci": CI.get(roll.get("state"), "none"),
-            "base": pr["baseRefName"], "head": pr["headRefName"], "updatedAt": pr["updatedAt"], "threads": threads}
-
-
-def blockers(key, pr, prs):
-    """{kind: detail} of one open PR."""
-    if pr["state"] != "OPEN":
-        return {}
-    found = {}
-    if pr["ci"] == "red":
-        found["ci-red"] = pr["url"] + "/checks"
-    if pr["review"] == "CHANGES_REQUESTED":
-        found["changes-requested"] = pr["url"]
-    if pr["mergeable"] == "CONFLICTING":
-        found["conflict"] = f"base {pr['base']}"
-    repo = key.split("#")[0]
-    for other_key, other in prs.items():
-        if other_key.startswith(repo + "#") and other["head"] == pr["base"] and other["state"] == "MERGED":
-            found["rebase"] = f"base PR {other_key} merged"
-    for t in pr["threads"]:
-        if now() - stamp(t["at"]) > STALE_THREAD:
-            found[f"thread {t['where']}"] = f"{t['by']}: {t['text']}"
+def waiting_threads(nodes, me):
+    """The open review threads where someone else had the last word."""
+    found = []
+    for thread in nodes:
+        for last in thread["comments"]["nodes"]:
+            by = (last["author"] or {}).get("login", "?")
+            if not thread["isResolved"] and by != me:
+                found.append({"where": f"{thread['path']}:{thread['line']}", "by": by, "at": last["createdAt"],
+                              "text": brief(last["bodyText"], 120)})
     return found
 
 
-def nudges(pr):
-    if pr["state"] == "OPEN" and pr["draft"] and pr["ci"] == "green" and not pr["threads"]:
-        return {"ready": "CI is green and the PR is a draft: run /pr-open, then mark it ready"}
-    return {}
+def snapshot(cfg, key, me, old):
+    """What the state keeps of one PR. old is what it kept in the last run, or None."""
+    repo, number = key.split("#")
+    for wait in (MERGEABLE_WAIT, MERGEABLE_WAIT, 0):
+        pr = pull_request(cfg["owner"], repo, number, FIELDS)
+        if pr["state"] != "OPEN" or pr["mergeable"] != "UNKNOWN":
+            break
+        time.sleep(wait)
+    else:  # still unknown: the last answer stands
+        pr["mergeable"] = (old or pr)["mergeable"]
+    rollups = [c["commit"]["statusCheckRollup"] for c in pr["commits"]["nodes"] if c["commit"]["statusCheckRollup"]]
+    return {"title": pr["title"], "url": pr["url"], "state": pr["state"], "draft": pr["isDraft"],
+            "review": pr["reviewDecision"] or "", "mergeable": pr["mergeable"],
+            "ci": CI.get(rollups[0]["state"], "none") if rollups else "none",
+            "base": pr["baseRefName"], "head": pr["headRefName"], "updatedAt": pr["updatedAt"],
+            "threads": waiting_threads(pr["reviewThreads"]["nodes"], me)}
 
 
-def task_status(cfg, prs):
-    status = {}
-    for tid, task in cfg["tasks"].items():
-        mine = [p for k, p in prs.items() if k.split("#")[0] in task["repos"] and p["state"] != "CLOSED"]
-        if not mine:
-            status[tid] = "todo"
-        elif all(p["state"] == "MERGED" for p in mine) and all(
-                any(k.startswith(r + "#") for k in prs) for r in task["repos"]):
-            status[tid] = "done"
-        else:
-            status[tid] = "wip"
-    return status
+def kind(pr):
+    return "draft" if pr["state"] == "OPEN" and pr["draft"] else pr["state"].lower()
+
+
+def difference(key, old, new):
+    """The NEW or CHANGE line of a PR, or no line."""
+    if not old:
+        return [f"NEW {key} {new['title']} ({kind(new)})"]
+    changed = [f"{field} {old.get(field)} -> {new[field]}" for field in ("state", "draft", "ci", "review", "base")
+               if old.get(field) != new[field]]
+    return [f"CHANGE {key} {', '.join(changed)}"] if changed else []
+
+
+def read_prs(cfg, repos, prs, me):
+    """Brings prs up to date, and returns its NEW and CHANGE lines. An open PR is read on every run: GitHub leaves
+    updatedAt as it is when a check finishes or the base branch moves."""
+    lines = []
+    for repo in repos:
+        listed = listing(cfg, repo)
+        still_open = [key for key, pr in prs.items() if repo_of(key) == repo and pr["state"] == "OPEN"]
+        for key in dict.fromkeys([*listed, *still_open]):
+            old = prs.get(key)
+            if old and old["state"] != "OPEN" and old["updatedAt"] == listed[key]:
+                continue
+            prs[key] = snapshot(cfg, key, me, old)
+            lines += difference(key, old, prs[key])
+    return lines
+
+
+def blockers(prs):
+    """{"repo#n kind": detail} of what holds up each open PR."""
+    found, now = {}, datetime.now(timezone.utc)
+    for key, pr in prs.items():
+        if pr["state"] != "OPEN":
+            continue
+        if pr["ci"] == "red":
+            found[f"{key} ci-red"] = pr["url"] + "/checks"
+        if pr["review"] == "CHANGES_REQUESTED":
+            found[f"{key} changes-requested"] = pr["url"]
+        if pr["mergeable"] == "CONFLICTING":
+            found[f"{key} conflict"] = f"base {pr['base']}"
+        for other, base in prs.items():
+            if repo_of(other) == repo_of(key) and base["head"] == pr["base"] and base["state"] == "MERGED":
+                found[f"{key} rebase"] = f"base PR {other} merged"
+        for thread in pr["threads"]:
+            if now - datetime.fromisoformat(thread["at"].replace("Z", "+00:00")) > STALE_THREAD:
+                found[f"{key} thread {thread['where']}"] = f"{thread['by']}: {thread['text']}"
+    return found
+
+
+def task_status(task, shared, prs):
+    """todo, wip or done, from the PRs in the task's repos. None when a repo it shares with another task decides it:
+    nothing tells whose PR is whose there. A PR that was closed without a merge does not count."""
+    live = {repo: [pr for key, pr in prs.items() if repo_of(key) == repo and pr["state"] != "CLOSED"]
+            for repo in task["repos"]}
+    if not any(live.values()):
+        return "todo"
+    if any(pr["state"] == "OPEN" for repo in live if repo not in shared for pr in live[repo]):
+        return "wip"
+    if any(live[repo] for repo in live if repo in shared):
+        return None
+    return "done" if all(live.values()) else "wip"
+
+
+def nudges(cfg, repos, prs, statuses):
+    """{"where kind": what} of the steps that are due, for the user."""
+    found = {}
+    for repo in repos:
+        heads = {pr["head"] for key, pr in prs.items() if repo_of(key) == repo}
+        branches = gh("api", "--paginate", f"repos/{cfg['owner']}/{repo}/branches?per_page=100", "--jq", ".[].name")
+        for branch in branches.splitlines():
+            if names_ticket(cfg, branch) and branch not in heads:
+                found[f"{repo}:{branch} no-pr"] = "the branch is pushed and has no PR: open a draft PR"
+    for key, pr in prs.items():
+        if kind(pr) == "draft" and pr["ci"] == "green" and not pr["threads"]:
+            found[f"{key} ready"] = "CI is green and the PR is a draft: check it, then mark it ready"
+    for tid, status in statuses.items():
+        if status is None:
+            found[f"task-{tid} status-by-hand"] = "it shares a repo with another task: set its status on the page"
+    return found
+
+
+def check(cfg, state):
+    """Reads GitHub and compares it with the last run. Returns the new state and the lines to print."""
+    repos = Counter(repo for task in cfg["tasks"].values() for repo in task["repos"])
+    shared = {repo for repo, tasks in repos.items() if tasks > 1}
+    me = state.get("me") or gh("api", "user", "--jq", ".login").strip()
+    prs = dict(state.get("prs", {}))
+    lines = read_prs(cfg, repos, prs, me)
+
+    statuses = {tid: task_status(task, shared, prs) for tid, task in cfg["tasks"].items()}
+    blocked, due = blockers(prs), nudges(cfg, repos, prs, statuses)
+    was_blocked, was_due, written = (state.get(name, {}) for name in ("blockers", "nudges", "status"))
+    lines += [f"BLOCKER {item} {detail}" for item, detail in blocked.items() if item not in was_blocked]
+    lines += [f"SOLVED {item}" for item in was_blocked if item not in blocked]
+    lines += [f"NUDGE {item} {what}" for item, what in due.items() if item not in was_due]
+    moved = {tid: status for tid, status in statuses.items() if status not in (None, written.get(tid))}
+    lines += [f"STATUS task-{tid} {written.get(tid, '-')} -> {status}" for tid, status in moved.items()]
+    return {**state, "me": me, "prs": prs, "blockers": blocked, "nudges": due,
+            "status": {tid: status or written.get(tid, "-") for tid, status in statuses.items()},
+            "lastRun": datetime.now().strftime("%a %H:%M")}, lines
 
 
 def summary(cfg, state):
     """The full status, grouped by task: each PR with its state, CI and threads, then its blockers and nudges."""
-    prs, lines = state.get("prs", {}), ["", "Status:"]
+    items = [("BLOCKER", item) for item in state["blockers"]] + [("NUDGE", item) for item in state["nudges"]]
+    lines = ["", "Status:"]
     for tid, task in cfg["tasks"].items():
-        lines.append(f"Task {tid} {task['name']} ({state.get('status', {}).get(tid, '-')})")
-        for key, pr in sorted(prs.items()):
-            if key.split("#")[0] not in task["repos"] or pr["state"] == "CLOSED":
+        lines.append(f"Task {tid} {task['name']} ({state['status'].get(tid, '-')})")
+        for key, pr in sorted(state["prs"].items()):
+            if repo_of(key) not in task["repos"] or pr["state"] == "CLOSED":
                 continue
-            kind = "draft" if pr["state"] == "OPEN" and pr["draft"] else pr["state"].lower()
-            extra = f", {len(pr['threads'])} open threads" if pr["threads"] else ""
             review = f", {pr['review'].lower().replace('_', ' ')}" if pr["review"] and pr["state"] == "OPEN" else ""
-            lines.append(f"  {key} {kind}, CI {pr['ci']}{review}{extra}")
-            for k in list(state.get("blockers", {})) + list(state.get("nudges", {})):
-                if k.startswith(key + " "):
-                    lines.append(f"    {'BLOCKER' if k in state.get('blockers', {}) else 'NUDGE'} {k[len(key) + 1:]}")
-        for k in state.get("nudges", {}):
-            if k.split(":")[0] in task["repos"] and k.endswith(" no-pr"):
-                lines.append(f"  NUDGE {k}")
+            threads = f", {len(pr['threads'])} open threads" if pr["threads"] else ""
+            lines.append(f"  {key} {kind(pr)}, CI {pr['ci']}{review}{threads}")
+            lines += [f"    {word} {item[len(key) + 1:]}" for word, item in items if item.startswith(key + " ")]
+        own = (f"task-{tid} ", *(f"{repo}:" for repo in task["repos"]))
+        lines += [f"  NUDGE {item}" for item in state["nudges"] if item.startswith(own)]
     return "\n".join(lines)
+
+
+def save(file, state):
+    file.write_text(json.dumps(state, indent=1) + "\n")
 
 
 def main(argv):
     epic = argv[0] if argv and not argv[0].startswith("-") else sys.exit(__doc__)
-    cron, full = "--cron" in argv, "--full" in argv
-    folder = Path(os.environ.get("EPICS_DIR", Path.home() / "dev" / "docs" / "epics")) / epic
-    cfg = json.loads((folder / "epic.json").read_text())
-    state_file = folder / "state.json"
-    state = json.loads(state_file.read_text()) if state_file.exists() else {}
-    first = not state
+    cfg, file = config(epic), EPICS / epic / "state.json"
+    old = json.loads(file.read_text()) if file.exists() else {}
+    today, cron = datetime.now().date().isoformat(), "--cron" in argv
     if "--usage-done" in argv:
-        state["usageDay"] = datetime.now().date().isoformat()
-        state_file.write_text(json.dumps(state, indent=1) + "\n")
+        save(file, {**old, "usageDay": today})
         return
-    if cron and not (first or in_hours(cfg)):
+    if cron and old and not in_hours(cfg):  # the first run goes at any time
         print("Outside working hours.")
         return
-    me = state.get("me") or gh("api", "user")["login"]
-    prs, out = state.get("prs", {}), []
-
-    for task in cfg["tasks"].values():
-        for repo in task["repos"]:
-            for number, row in listing(cfg, repo).items():
-                key = f"{repo}#{number}"
-                old = prs.get(key)
-                if not (full or first or old is None or old["updatedAt"] != row["updatedAt"]
-                        or (old["state"] == "OPEN" and (old["ci"] == "pending" or old["threads"]))):
-                    continue
-                new = snapshot(cfg, repo, number, me)
-                if old is None:
-                    out.append(f"NEW {key} {new['title']} ({'draft' if new['state'] == 'OPEN' and new['draft'] else new['state'].lower()})")
-                else:
-                    diff = [f"{f} {old[f]} -> {new[f]}" for f in ("state", "draft", "ci", "review", "base")
-                            if old.get(f) != new[f]]
-                    if diff:
-                        out.append(f"CHANGE {key} " + ", ".join(diff))
-                prs[key] = new
-
-    old_blockers, open_blockers, open_nudges = state.get("blockers", {}), {}, {}
-    keys = [k.upper() for k in cfg["tickets"]]
-    for task in cfg["tasks"].values():
-        for repo in task["repos"]:
-            heads = {p["head"] for k, p in prs.items() if k.startswith(repo + "#")}
-            branches = gh("api", f"repos/{cfg['owner']}/{repo}/branches?per_page=100", "--jq", "[.[].name]")
-            for b in branches:
-                if any(k in b.upper() for k in keys) and b not in heads:
-                    open_nudges[f"{repo}:{b} no-pr"] = "the branch is pushed and has no PR: run /pr-draft"
-    for key, pr in prs.items():
-        for kind, detail in blockers(key, pr, prs).items():
-            open_blockers[f"{key} {kind}"] = detail
-        for kind, detail in nudges(pr).items():
-            open_nudges[f"{key} {kind}"] = detail
-    out += [f"BLOCKER {k} {v}" for k, v in open_blockers.items() if k not in old_blockers]
-    out += [f"SOLVED {k}" for k in old_blockers if k not in open_blockers]
-    out += [f"NUDGE {k} {v}" for k, v in open_nudges.items() if k not in state.get("nudges", {})]
-
-    old_status, status = state.get("status", {}), task_status(cfg, prs)
-    out += [f"STATUS task-{t} {old_status.get(t, '-')} -> {s}" for t, s in status.items() if old_status.get(t) != s]
-
-    today = datetime.now().date().isoformat()
-    if state.get("usageDay") != today:
-        out.append("USAGE due")
-
-    state.update(me=me, prs=prs, blockers=open_blockers, nudges=open_nudges, status=status,
-                 lastRun=datetime.now().strftime("%a %H:%M"))
-    state_file.write_text(json.dumps(state, indent=1) + "\n")
-    print("\n".join(out) if out else f"No change since {state.get('prevRun', state['lastRun'])}.")
+    state, lines = check(cfg, old)
+    # A session that could not write the usage must not start again on each quiet tick.
+    if state.get("usageDay") != today and (lines or not cron or state.get("usageAsked") != today):
+        lines.append("USAGE due")
+        state["usageAsked"] = today
+    save(file, state)
+    print("\n".join(lines) or f"No change since {old.get('lastRun')}.")
     if "--summary" in argv:
         print(summary(cfg, state))
-    state["prevRun"] = state["lastRun"]
-    state_file.write_text(json.dumps(state, indent=1) + "\n")
 
 
 if __name__ == "__main__":

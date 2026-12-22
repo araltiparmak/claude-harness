@@ -9,7 +9,8 @@ epic="${1:?usage: schedule.sh <epic> start|stop|status}"
 cmd="${2:?usage: schedule.sh <epic> start|stop|status}"
 command -v launchctl >/dev/null || { echo "No launchctl on this machine."; exit 3; }
 
-folder="${EPICS_DIR:-$HOME/dev/docs/epics}/$epic"
+epics="${EPICS_DIR:-$HOME/dev/docs/epics}"
+folder="$epics/$epic"
 [[ -f "$folder/epic.json" ]] || { echo "No epic.json in $folder."; exit 1; }
 label="com.user.epic-coordinator.$epic"
 plist="$folder/com.user.epic-coordinator.plist"
@@ -31,6 +32,7 @@ case "$cmd" in
     <string>$tick</string>
     <string>$epic</string>
   </array>
+  <key>EnvironmentVariables</key><dict><key>EPICS_DIR</key><string>$epics</string></dict>
   <key>StartInterval</key><integer>1800</integer>
   <key>StandardErrorPath</key><string>$folder/tick.err</string>
 </dict></plist>
