@@ -2,8 +2,9 @@
 <DEV_DIR>/worklog/sessions.jsonl so a session still counts after Claude Code deletes its transcript.
 
 A row: id, title, first prompt, cwd, branches, start and end, the ticket-shaped keys it names, whether it edited
-files or reviewed a pull request, cost and tokens per model, subagent cost, context sizes, active minutes, the
-prompts, interrupts and failed tool calls, and what it used (skills, slash commands, MCP servers, hooks, subagents).
+files or reviewed a pull request, cost and tokens per model, the share of the cost per repo, subagent cost, context
+sizes, active minutes, the prompts, interrupts and failed tool calls, and what it used (skills, slash commands, MCP
+servers, hooks, subagents).
 
 A session's cost and tokens are Claude Code's own figures when ~/.claude.json still holds them, since they count
 API calls the transcript leaves out; otherwise its replies priced at the list prices in models.json. What a model
@@ -175,15 +176,23 @@ def typed(text):
     return bool(text.strip()) and not text.lstrip().startswith(("<", INTERRUPT))
 
 
+def repo_in(text):
+    """The last folder under DEV_DIR that a path in the text names, None without one."""
+    text = re.sub(r"~|\$HOME\b", str(Path.home()), text)
+    named = re.findall(re.escape(str(DEV)) + r"/([\w.-]+)", text)
+    return next((repo for repo in reversed(named) if (DEV / repo).is_dir()), None)
+
+
 class Session:
     """Reads one transcript, with its subagent transcripts, into a ledger row."""
 
     def __init__(self, path):
         self.row = {"id": path.stem, "title": "", "prompt": "", "cwd": "", "start": "",
                     "review": False, "edits": False, "used": {}}
-        self.usage, self.contexts, self.models = {}, {}, {}  # by reply; the last two without the subagents' replies
+        self.usage, self.contexts = {}, {}  # by reply; contexts without the subagents' replies
         self.text, self.commands, self.branches, self.times = [], [], [], []
         self.lines = [0, 0]  # added, deleted
+        self.repo = None  # the last one a tool call named
         self.prompts = self.interrupts = self.errors = self.compactions = 0
         for d in records(path):
             self.read(d)
@@ -229,14 +238,13 @@ class Session:
     def reply(self, msg, blocks, side):
         """A reply: its usage, once per reply although it is written once per content block, and its tool calls.
         A SYNTHETIC reply ran no model, so it has no usage to count."""
-        if msg.get("usage") and msg.get("model") != SYNTHETIC:
-            self.usage[msg.get("id")] = {**msg["usage"], "model": msg.get("model"), "side": side}
-            if not side:
-                self.models.setdefault(msg.get("id"), name(msg.get("model")))
-                self.contexts[msg.get("id")] = sum(counts(msg["usage"])[kind] for kind in SENT)
         for b in blocks:
             if b.get("type") == "tool_use":
                 self.tool(b.get("name"), b.get("input") or {})
+        if msg.get("usage") and msg.get("model") != SYNTHETIC:
+            self.usage[msg.get("id")] = {**msg["usage"], "model": msg.get("model"), "side": side, "repo": self.repo}
+            if not side:
+                self.contexts[msg.get("id")] = sum(counts(msg["usage"])[kind] for kind in SENT)
 
     def said(self, blocks, side):
         """A user message: its text, slash commands, failed tool results, and whether it was a prompt or a stop."""
@@ -253,6 +261,7 @@ class Session:
     def tool(self, name, args):
         """A tool call: what it used, and whether it edited files or reviewed a pull request."""
         row = self.row
+        self.repo = repo_in(args.get("file_path") or args.get("command") or "") or self.repo
         if name == "Skill":
             self.count("skill", args.get("skill") or "?")
             row["review"] |= is_review_skill(args.get("skill"))
@@ -283,6 +292,15 @@ class Session:
                 "tokens_by_model": tokens,
                 "subagent_cost": round(sum(price(u) for u in self.usage.values() if u["side"]), 4)}
 
+    def repos(self):
+        """The share of the cost per repo: a reply counts for the last repo a tool call named by then, else for the
+        repo the session ran in."""
+        shares = defaultdict(float)
+        for usage in self.usage.values():
+            shares[usage["repo"] or repo_of(self.row)] += price(usage)
+        whole = sum(shares.values()) or 1
+        return {repo: round(usd / whole, 4) for repo, usd in shares.items()}
+
     def context(self):
         """The sizes of the contexts that the replies were sent, in tokens."""
         sizes = list(self.contexts.values())
@@ -293,16 +311,15 @@ class Session:
         """The ledger row, or None when no model ran."""
         if not self.usage:
             return None
-        said, models = "\n".join(self.text), list(self.models.values())
+        said = "\n".join(self.text)
         named = "\n".join([*self.branches, said, *self.commands])
         self.row.update(
             prompt=next((t.strip()[:200] for t in self.text if typed(t)), ""), branches=self.branches,
             keys=list(dict.fromkeys(k.upper() for k in KEY_SHAPE.findall(named))),
-            review=self.row["review"] or bool(REVIEW.search(said)), **self.costs(), context=self.context(),
-            lines=self.lines, switches=sum(a != b for a, b in zip(models, models[1:])),
-            pauses=sum(g > PAUSE for g in gaps(self.times)), active=active_minutes(self.times),
-            end=max(self.times, default=self.row["start"]), prompts=self.prompts, interrupts=self.interrupts,
-            errors=self.errors)
+            review=self.row["review"] or bool(REVIEW.search(said)), **self.costs(), repos=self.repos(),
+            context=self.context(), lines=self.lines, pauses=sum(g > PAUSE for g in gaps(self.times)),
+            active=active_minutes(self.times), end=max(self.times, default=self.row["start"]),
+            prompts=self.prompts, interrupts=self.interrupts, errors=self.errors)
         return self.row
 
 

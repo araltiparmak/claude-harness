@@ -3,8 +3,10 @@ when a figure crosses its line in TIPS."""
 from operator import ge, gt, lt
 
 from ledger import BIG_CONTEXT, SENT, add_tokens, cost
+from settings import settings
 
-TOP = 10  # the most expensive sessions listed
+TOOLING_REPOS = settings["tooling_repos"]
+TOP = 5  # the most expensive sessions listed
 MIN_SESSIONS = 5  # fewer sessions than this give no tips
 
 
@@ -48,14 +50,13 @@ def measures(rows):
         "cache_hit": over(sum(t["read"] for t in tokens.values()), sum(t[k] for t in tokens.values() for k in SENT)),
         "big": share(rows, "context", lambda r: cost(r) if r["context"]["peak"] > BIG_CONTEXT else 0),
         "subagents": share(rows, "subagent_cost", lambda r: r["subagent_cost"]),
+        "tooling": share(rows, "repos", lambda r: cost(r) * sum(r["repos"].get(repo, 0) for repo in TOOLING_REPOS)),
         "idle": share(rows, "edits", lambda r: 0 if r["edits"] or r["review"] else cost(r)),
         "rated": len(rated),
         "prompts": over(prompts, len(rated)),
-        "interrupted": over(sum(r["interrupts"] > 0 for r in rated), len(rated)),
         "context": context_stats(contexts),
         "compacted": sum(c["compactions"] > 0 for c in contexts),
         "late": over(sum(c["over200"] for c in counted), sum(c["replies"] for c in counted)),
-        "switched": sum(r.get("switches", 0) > 0 for r in rows),
         "paused": sum(r.get("pauses", 0) > 0 for r in rows),
         "lines": [sum(r["lines"][i] for r in rows if "lines" in r) for i in (0, 1)],
         "top": sorted(rows, key=lambda r: -cost(r))[:TOP]}
@@ -77,28 +78,21 @@ TIPS = [
     ("subagents", gt, 0.3, "Subagents used {:.0%} of the cost.",
      "Each one starts with an empty context and reads everything again; keep them for wide searches and independent "
      "work, not small steps."),
-    ("interrupted", gt, 0.2, "You stopped Claude in {:.0%} of sessions.",
-     "That often means it set off in the wrong direction. Plan mode (shift+tab) or a first prompt that states the "
-     "goal and the limits helps it start right."),
     ("paused", ge, 3, "{} sessions had a break of more than an hour.",
      "The cache expires after a pause, so the next reply re-writes the whole context. After a long break, start "
      "a new session from a short hand-over note."),
-    ("switched", ge, 3, "{} sessions changed model in the middle.",
-     "Every change re-writes the cache. Choose the model at the start, and open a new session for another model."),
     ("compacted", ge, 3, "{} sessions ran out of context and were compacted.",
      "Compaction loses detail. Split long tasks into sessions, with a short hand-over note."),
 ]
-PER_SESSION = ("interrupted",)  # averages over the sessions that recorded prompts (rated)
 
 
 def tips(m):
     """What to try: (what was found, what to try) for each measure in TIPS past its line. None with fewer than
-    MIN_SESSIONS sessions; a PER_SESSION measure also needs MIN_SESSIONS rated sessions."""
+    MIN_SESSIONS sessions."""
     if m["sessions"] < MIN_SESSIONS:
         return []
     found = []
     for name, crossed, line, finding, advice in TIPS:
-        value = None if name in PER_SESSION and m["rated"] < MIN_SESSIONS else m[name]
-        if value is not None and crossed(value, line):
-            found.append((finding.format(value), advice))
+        if m[name] is not None and crossed(m[name], line):
+            found.append((finding.format(m[name]), advice))
     return found
