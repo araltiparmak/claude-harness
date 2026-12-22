@@ -33,13 +33,15 @@ rm -f "$svg" "$png" "$preview"   # a failed run leaves no old picture behind
 
 # Write a page that shows the SVG at a width and height: page <width> <height>
 page() {
-  printf '<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#fff}body>svg{display:block;width:%spx;height:%spx;max-width:none!important}</style>' "$1" "$2"
+  local width="$1" height="$2"
+  printf '<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#fff}body>svg{display:block;width:%spx;height:%spx;max-width:none!important}</style>' "$width" "$height"
   sed '1s/^<?xml[^>]*?>//' "$svg"
 }
 # Take a picture of a page: shot <page> <png> <width> <height> <pixels per px> [more flags]
 shot() {
-  "$chrome" --headless --disable-gpu --hide-scrollbars --virtual-time-budget=5000 --window-size="$3,$4" \
-    --force-device-scale-factor="$5" --screenshot="$2" "${@:6}" "file://$1" 2>/dev/null
+  local from="$1" to="$2" width="$3" height="$4" density="$5"; shift 5
+  "$chrome" --headless --disable-gpu --hide-scrollbars --virtual-time-budget=5000 --window-size="$width,$height" \
+    --force-device-scale-factor="$density" --screenshot="$to" "$@" "file://$from" 2>/dev/null
 }
 # Sets w and h, the size of the SVG.
 measure() {

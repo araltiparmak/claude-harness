@@ -22,7 +22,7 @@ for (const el of svg.querySelectorAll('text, foreignObject')) {
     r = range.getBoundingClientRect();
     if (r.width > own.width + 2 || r.height > own.height + 2) out.push(`CLIPPED ${name(el.textContent)} is larger than its label box`);
   }
-  const size = parseFloat(getComputedStyle(html && el.querySelector('span,p,div') || el).fontSize) * scale;
+  const size = Number.parseFloat(getComputedStyle(html && el.querySelector('span,p,div') || el).fontSize) * scale;
   if (r.width && r.height) labels.push({ el, text: el.textContent, r, size });
 }
 
@@ -51,11 +51,11 @@ labels.forEach(({ text, r: a }, i) => {
 // Mermaid's background bands (class rect: `box` and `rect` in a sequence) do not count: messages cross them.
 for (const s of svg.querySelectorAll('rect:not(.rect)')) {
   const css = getComputedStyle(s), b = s.getBoundingClientRect();
-  if (css.stroke === 'none' || !parseFloat(css.strokeWidth) || b.width < 20 || b.height < 20) continue;
+  if (css.stroke === 'none' || !Number.parseFloat(css.strokeWidth) || b.width < 20 || b.height < 20) continue;
   for (const { text, r } of labels) {
     const meets = r.right > b.left + 1 && r.left < b.right - 1 && r.bottom > b.top + 1 && r.top < b.bottom - 1;
     const inside = r.left >= b.left - 1 && r.right <= b.right + 1 && r.top >= b.top - 1 && r.bottom <= b.bottom + 1;
-    if (meets && !inside) out.push(`CROSSES ${name(text)} runs over the border of a box: shorten the label or break it with \\n`);
+    if (meets && !inside) out.push(`CROSSES ${name(text)} runs over the border of a box: shorten the label or break it into two lines`);
   }
 }
 
