@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-This repo holds a Claude Code setup: general-purpose skills (`skills/<group>/<name>/`), settings and global instructions (`claude/`), and `scripts/update/update.sh`, which installs all of it into `~/.claude`. The repo is public. Anything tied to private projects, accounts or data goes in a separate private repo with its own install script. `update.sh` touches only this repo's skills and settings.
+This repo holds a Claude Code setup: general-purpose skills (`skills/<group>/<name>/`), settings and global instructions (`claude/`), and `scripts/update/update.sh`, which installs all of it into `~/.claude`. The repo is public. Anything tied to private projects, accounts or data goes in a separate private repo with its own install script. A skill can also have its own public repo, like `diagram`: `update.sh` clones it beside this repo and links it from there, so edit it in that clone. `update.sh` touches only the skills of these repos and this repo's settings.
 
 ## Language
 
@@ -26,7 +26,7 @@ Global instructions live in `claude/CLAUDE.md`; `~/.claude/CLAUDE.md` is a link 
 
 ## Before finishing a change
 
-1. Keep the skill table in `README.md` listing exactly the skills in `skills/`.
+1. Keep the skill table in `README.md` listing exactly the skills in `skills/`, plus the skills with their own repo, linked to GitHub.
 2. Run `scripts/check/check.sh`; CI runs the same script.
 3. Run `scripts/update/update.sh` so `~/.claude` matches.
 

@@ -9,20 +9,22 @@ A Claude Code setup as code: a set of skills, settings and global instructions, 
 ```mermaid
 flowchart LR
   H["claude-harness<br/>(this repo, public)"]
+  D["diagram<br/>(a skill with its own repo)"]
   U(["scripts/update/update.sh"])
   C["~/.claude<br/>skills/ · settings.json · CLAUDE.md"]
   H --> U
+  D --> U
   U --> C
   classDef repo fill:#dbeafe,stroke:#2563eb,stroke-width:2px,color:#1e3a8a
   classDef script fill:#dcfce7,stroke:#16a34a,stroke-width:2px,color:#14532d
   classDef target fill:#ffe4e6,stroke:#e11d48,stroke-width:2px,color:#881337
-  class H repo
+  class H,D repo
   class U script
   class C target
   linkStyle default stroke:#64748b,stroke-width:2px
 ```
 
-`update.sh` pulls this repo, then:
+`update.sh` pulls this repo and [diagram](https://github.com/araltiparmak/diagram), which it clones beside this one the first time, then:
 
 - **Skills:** symlinks every skill into `~/.claude/skills/`, so a pull is all an update needs. Skills from anywhere else are left alone.
 - **Settings:** puts the entries of [`claude/settings.json`](claude/settings.json) into `~/.claude/settings.json` and leaves every other entry there alone. If one of its own entries was changed in the live file since the last run, the script names it and writes nothing, so no setting is lost silently. The model is the exception: `/model` writes it during normal use, so the next run puts back the repo's model.
@@ -50,7 +52,7 @@ Skills sit in group folders; `update.sh` links each one into `~/.claude/skills/`
 
 | Skill | What it does |
 |---|---|
-| [diagram](skills/show/diagram/SKILL.md) | Draws pictures that explain software architecture to senior engineers, for a PR, a design document or a page that another skill builds. SVG and PNG, with AWS icons, hand-drawn by default or clean |
+| [diagram](https://github.com/araltiparmak/diagram) | In its own repo. Draws pictures that explain software architecture to senior engineers, for technical docs, a PR, a design document or a page that another skill builds. SVG and PNG, with AWS icons, hand-drawn by default or clean |
 | [slides](skills/show/slides/SKILL.md) | Builds presentation decks (PNG slides or a presentable HTML page) from a JSON spec for a company-wide audience: summary, KPIs, trends, before and after, next steps, or bold one-message slides on bright colour |
 | [trailer](skills/show/trailer/SKILL.md) | Builds a movie-themed HTML slide deck as an Artifact, in one of five film themes (machine, noir, western, dojo, chisel), each with its own typeface and live scene, ending in rolling film credits |
 
@@ -82,6 +84,7 @@ Install any of the skills above with [skills.sh](https://skills.sh):
 
 ```bash
 npx skills@latest add araltiparmak/claude-harness
+npx skills@latest add araltiparmak/diagram
 ```
 
 `react-app` ships its own scaffolder, [`cra.sh`](skills/dev/react-app/cra.sh). It needs Node 24, and creates projects in the folder named by `CRA_DIR` (default `~/dev`).
