@@ -108,7 +108,7 @@ A second skills repo is optional: point `PRIVATE_DIR` at a checkout (default `~/
 
 To leave skills off a machine, set `SKIP_SKILLS` to group or skill names separated by spaces, for example `export SKIP_SKILLS="dev mindmap"` in `~/.zshrc`. `update.sh` then links none of them, removes their old links, and prints a `skipped` line for each.
 
-[`scripts/ci-jobs/ci-jobs.py`](scripts/ci-jobs/ci-jobs.py) lists the CircleCI jobs of your open pull requests and approves the on-hold approval jobs that its config names, by number or at a prompt; `ci-jobs.py serve` opens the same list as a local dashboard with Approve buttons. Copy `ci-jobs.example.json` to `ci-jobs.json` in the same folder (git ignores it) and fill in the job names and, optionally, your Jira site. It needs `CIRCLECI_TOKEN` and a signed-in `gh`.
+[`scripts/ci-jobs/ci-jobs.py`](scripts/ci-jobs/ci-jobs.py) lists the CircleCI jobs of your open pull requests and approves the on-hold approval jobs that its config names, by the id that the list shows or at a prompt; `ci-jobs.py serve` opens the same list as a local dashboard with Approve buttons. Copy `ci-jobs.example.json` to `ci-jobs.json` in the same folder (git ignores it) and fill in the job names and, optionally, your Jira site. It needs `CIRCLECI_TOKEN` and a signed-in `gh`.
 
 `scripts/check/check.sh` checks the repo's consistency and runs in CI on every push, where the slides examples are also built.
 

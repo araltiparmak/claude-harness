@@ -147,8 +147,10 @@ function el(tag, props = {}, ...children) {
   return node;
 }
 
+const words = s => s.replaceAll("_", " ");
+
 function status(s) {
-  return el("span", { className: `status s-${s}`, textContent: s.replace(/_/g, " ") });
+  return el("span", { className: `status s-${s}`, textContent: words(s) });
 }
 
 function chip(kind, n, label) {
@@ -179,20 +181,24 @@ async function approve(button, workflow, job) {
 const ENVS = ["dev", "test", "staging", "prod"];
 function envOf(name) {
   if (!/deploy/i.test(name)) return null;
-  const parts = name.toLowerCase().split(/[-_.\s]+/);
-  return ENVS.find(e => parts.includes(e)) || null;
+  const parts = new Set(name.toLowerCase().split(/[-_.\s]+/));
+  return ENVS.find(e => parts.has(e)) || null;
 }
 
+// One job. In the list of the jobs that need you (withAction) it has its colour, its button and its last error.
 function jobRow(wf, job, withAction) {
-  const kind = job.approvable ? "hold" : FAILED.has(job.status) ? "fail" : "";
   const env = envOf(job.name);
+  const row = ["row", env && `env-${env}`];
   let action = null;
   if (withAction && job.approvable) {
+    row.push("hold");
     action = el("button", { className: "approve", textContent: "Approve" });
     action.onclick = () => approve(action, wf.id, job.id);
+  } else if (withAction && FAILED.has(job.status)) {
+    row.push("fail");
   }
   const msg = withAction && rowErrors.get(job.id);
-  return el("div", { className: `row ${withAction ? kind : ""} ${env ? `env-${env}` : ""}` },
+  return el("div", { className: row.filter(Boolean).join(" ") },
     el("span", { className: "name mono" },
       env && el("span", { className: "env", textContent: env }), job.name),
     status(job.status),
@@ -204,7 +210,7 @@ function workflow(wf) {
   const notable = wf.jobs.filter(j => j.approvable || FAILED.has(j.status) || RUNNING.has(j.status));
   const done = wf.jobs.filter(j => j.status === "success").length;
   const strip = el("div", { className: "strip" },
-    ...wf.jobs.map(j => el("span", { className: `s-${j.status}`, title: `${j.name}: ${j.status.replace(/_/g, " ")}` })));
+    ...wf.jobs.map(j => el("span", { className: `s-${j.status}`, title: `${j.name}: ${words(j.status)}` })));
   const all = el("details", { open: openJobs.has(wf.id) },
     el("summary", { textContent: `All ${wf.jobs.length} jobs (${done} succeeded)` }),
     el("div", { className: "rows" }, ...wf.jobs.map(j => jobRow(wf, j, false))));
@@ -221,8 +227,8 @@ function workflow(wf) {
 // The Jira keys (ABC-123) in a PR's title and branch, in order, without repeats.
 function tickets(pr, jira) {
   if (!jira || !jira.url || !jira.prefixes.length) return [];
-  const escaped = jira.prefixes.map(p => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-  const re = new RegExp(`\\b(?:${escaped.join("|")})-\\d+\\b`, "gi");
+  const escaped = jira.prefixes.map(p => p.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)).join("|");
+  const re = new RegExp(String.raw`\b(?:${escaped})-\d+\b`, "gi");
   const keys = `${pr.title} ${pr.branch}`.match(re) || [];
   return [...new Set(keys.map(k => k.toUpperCase()))];
 }
@@ -232,6 +238,13 @@ function ticketLinks(pr, jira) {
     className: "ticket", href: `${jira.url}/browse/${key}`, target: "_blank", rel: "noopener",
     title: `Open ${key} in Jira`, textContent: `${key} ↗`,
   }));
+}
+
+// The colour of a PR's box: broken when something failed, needs when an approval waits.
+function boxKind(pr) {
+  const jobs = pr.workflows.flatMap(wf => wf.jobs);
+  if (pr.error || jobs.some(j => FAILED.has(j.status))) return "broken";
+  return jobs.some(j => j.approvable) ? "needs" : "";
 }
 
 function render(prs, jira) {
@@ -256,10 +269,7 @@ function render(prs, jira) {
   const oneOwner = owners.size === 1;
   list.replaceChildren(...prs.map(pr => {
     const [owner, name] = pr.repo.split("/");
-    const prJobs = pr.workflows.flatMap(wf => wf.jobs);
-    const kind = prJobs.some(j => FAILED.has(j.status)) || pr.error ? "broken"
-               : prJobs.some(j => j.approvable) ? "needs" : "";
-    return el("section", { className: kind },
+    return el("section", { className: boxKind(pr) },
       el("div", { className: "pr-head" },
         el("a", { className: "ref", href: pr.url, target: "_blank", rel: "noopener" },
           !oneOwner && el("span", { className: "owner", textContent: `${owner}/` }),
@@ -273,11 +283,13 @@ function render(prs, jira) {
   }));
 }
 
+function age(seconds) {
+  if (seconds < 5) return "just now";
+  return seconds < 60 ? `${seconds} s ago` : `${Math.floor(seconds / 60)} min ago`;
+}
+
 function ago() {
-  if (!lastLoad) return;
-  const s = Math.round((Date.now() - lastLoad) / 1000);
-  stamp.textContent = `updated ${s < 5 ? "just now" : s < 60 ? `${s} s ago` : `${Math.floor(s / 60)} min ago`}`
-                    + " · auto refresh every 30 s";
+  if (lastLoad) stamp.textContent = `updated ${age(Math.round((Date.now() - lastLoad) / 1000))} · auto refresh every 30 s`;
 }
 
 let loading = false;
