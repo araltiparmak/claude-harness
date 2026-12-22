@@ -19,7 +19,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from epic import GhFailed, brief, gh, pull_request
+from epic import brief, gh, pull_request, try_gh
 
 TAIL = 8  # log lines for each failed step
 FINDINGS = 15  # lines of the Sonar part
@@ -66,10 +66,10 @@ def log(link, repo):
     actions, circle = ACTIONS_JOB.search(link), CIRCLECI_JOB.search(link)
     try:
         if actions:
-            return tail(gh("run", "view", "--job", actions[1], "-R", repo, "--log-failed"))
+            return tail(try_gh("run", "view", "--job", actions[1], "-R", repo, "--log-failed"))
         if circle and os.environ.get("CIRCLECI_TOKEN"):
             return circleci_log(*circle.groups())
-    except (Exception, GhFailed) as problem:  # a log is a help, not a must: the link is there too
+    except Exception as problem:  # a log is a help, not a must: the link is there too
         return [f"(no log: {problem!r})"]
     return []
 

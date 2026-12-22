@@ -173,9 +173,9 @@
 
 <script type="module">
 // The saved status of each task, and the used price. An editor also gets a status menu in each task.
+function badge(task) { return task.querySelector("summary .st"); }
 function live(db, can) {
   var L = { todo: "To do", wip: "In progress", done: "Done" };
-  function badge(task) { return task.querySelector("summary .st"); }
   function paint(task, k) {
     if (!task || !L[k]) return;
     badge(task).className = "st st-" + k; badge(task).textContent = L[k];

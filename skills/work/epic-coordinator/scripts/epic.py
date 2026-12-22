@@ -3,6 +3,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 EPICS = Path(os.environ.get("EPICS_DIR") or Path.home() / "dev" / "docs" / "epics")
@@ -24,16 +25,24 @@ def brief(text, limit):
     return " ".join(text.split())[:limit]
 
 
-class GhFailed(SystemExit):
-    """Stops the script with a message, unless the caller can go on without the answer."""
+class GhFailed(Exception):
+    """gh gave no answer; the message says why."""
 
 
-def gh(*args):
-    """What gh prints. When gh fails the script stops, so a failed call never looks like an empty answer."""
+def try_gh(*args):
+    """What gh prints, for a caller that can go on without it."""
     out = subprocess.run(["gh", *args], capture_output=True, text=True)
     if out.returncode:
         raise GhFailed(f"gh {' '.join(args[:2])} failed: {out.stderr.strip()}")
     return out.stdout
+
+
+def gh(*args):
+    """What gh prints. When gh fails the script stops, so a failed call never looks like an empty answer."""
+    try:
+        return try_gh(*args)
+    except GhFailed as problem:
+        sys.exit(str(problem))
 
 
 def pull_request(owner, repo, number, fields):
