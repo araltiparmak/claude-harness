@@ -11,23 +11,35 @@ from unittest import mock
 
 auto_review = importlib.import_module("auto-review")
 
-DIFF = """diff --git a/app.py b/app.py
+DIFF = """\
+diff --git a/app.py b/app.py
 --- a/app.py
 +++ b/app.py
 @@ -10,3 +10,3 @@ def f():
  same
 --- old comment
 +++ new comment
- same
+ same\x0c with a form feed
 diff --git a/gone.py b/gone.py
 --- a/gone.py
 +++ /dev/null
 @@ -1 +0,0 @@
 -x
+diff --git a/two.py b/two.py
+--- a/two.py
++++ b/two.py
+@@ -1,2 +1 @@
+ one
+-two
+@@ -9 +8,2 @@ def g():
+-nine
++eight
++nine
+\\ No newline at end of file
 """
-PR = {"number": 1, "title": "t", "body": "b", "url": "https://github.com/o/r/pull/1", "headRefOid": "new", "state": "OPEN",
+PR = {"number": 1, "url": "https://github.com/o/r/pull/1", "headRefOid": "new", "state": "OPEN",
       "repository": {"nameWithOwner": "o/r"}, "reviews": {"nodes": [{"commit": {"oid": "old"}}]},
-      "reviewRequests": {"nodes": [{"asCodeOwner": True, "requestedReviewer": {"__typename": "User", "login": "me"}}]}}
+      "reviewRequests": {"nodes": [{"asCodeOwner": True, "requestedReviewer": {"login": "me"}}]}}
 
 
 def finding(line=11, blocking=True, path="app.py"):
@@ -45,8 +57,8 @@ class Waiting(unittest.TestCase):
         self.check(True)
 
     def test_team_of_mine_only(self):
-        team = {"__typename": "Team", "members": {"nodes": [{"login": "me"}]}}
-        other = {"__typename": "Team", "members": {"nodes": [{"login": "me-too"}]}}
+        team = {"members": {"nodes": [{"login": "me"}]}}
+        other = {"members": {"nodes": [{"login": "me-too"}]}}
         self.check(True, reviewRequests=self.request(True, team))
         self.check(False, reviewRequests=self.request(True, other))
 
@@ -60,7 +72,8 @@ class Waiting(unittest.TestCase):
 
 class Review(unittest.TestCase):
     def test_commentable_lines(self):
-        self.assertEqual(auto_review.commentable(DIFF), {("app.py", 10), ("app.py", 11), ("app.py", 12)})
+        self.assertEqual(auto_review.commentable(DIFF), {("app.py", 10), ("app.py", 11), ("app.py", 12),
+                                                         ("two.py", 1), ("two.py", 8), ("two.py", 9)})
 
     def build(self, approve, *findings):
         return auto_review.build_review({"summary": "s", "approve": approve, "findings": list(findings)}, DIFF, "new")
@@ -103,6 +116,28 @@ class Review(unittest.TestCase):
                 self.assertTrue(self.build(True)["body"].endswith(f"_AI review by Claude {name}._"))
 
 
+class Claude(unittest.TestCase):
+    def test_can_only_read_this_pull_request(self):
+        run = mock.Mock(return_value='{"structured_output": {"approve": true}}')
+        with mock.patch.object(auto_review, "run", run):
+            self.assertEqual(auto_review.ask_claude(PR, "folder"), {"approve": True})
+        cmd = run.call_args.args
+        allowed = cmd[cmd.index("--allowedTools") + 1:cmd.index("--disallowedTools")]
+        self.assertEqual(allowed, tuple(f"Bash(gh pr {c} {PR['url']}:*)" for c in ("view", "diff", "checks")))
+        self.assertEqual(cmd[cmd.index("--tools") + 1], "Read,Grep,Glob,Bash")
+
+    def test_no_review_is_an_error(self):
+        for out in ('{"is_error": true, "structured_output": {"approve": true}}', '{"result": "done"}'):
+            with mock.patch.object(auto_review, "run", return_value=out):
+                self.assertRaises(RuntimeError, auto_review.ask_claude, PR, "folder")
+
+    def test_run_names_the_timeout_and_reads_any_bytes(self):
+        python = auto_review.sys.executable
+        with self.assertRaisesRegex(RuntimeError, "took longer than"):
+            auto_review.run(python, "-c", "import time; time.sleep(9)", timeout=0.1)
+        self.assertEqual(auto_review.run(python, "-c", r"import sys; sys.stdout.buffer.write(b'\xe9')"), "\ufffd")
+
+
 class Schedule(unittest.TestCase):
     def test_times(self):
         times = auto_review.TIMES
@@ -121,6 +156,14 @@ class Schedule(unittest.TestCase):
         self.assertEqual(self.runs(mock.Mock(side_effect=RuntimeError("x")), 6), auto_review.MAX_TRIES)
         self.assertEqual(self.runs(mock.Mock(return_value=auto_review.TOO_LARGE), 6), 1)
         self.assertEqual(self.runs(mock.Mock(side_effect=RuntimeError("x")), 5, dry_run=True), 5)
+
+
+class Url(unittest.TestCase):
+    def test_stops_when_it_is_not_a_pull_request(self):
+        for resource in (None, {}):
+            with mock.patch.multiple(auto_review, run=lambda *a: "me", graphql=lambda *a, **k: {"resource": resource}):
+                with self.assertRaisesRegex(SystemExit, "not a pull request"):
+                    auto_review.review_all(dry_run=True, url="https://github.com/o/r")
 
 
 class Skill(unittest.TestCase):

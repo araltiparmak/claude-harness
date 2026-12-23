@@ -34,13 +34,13 @@ So a pull request comes back only when it has a new commit and your review is re
 | Understood the change, nothing blocking | Approval, with any minor findings as comments |
 | A blocking finding, or unsure | Comment, no approval |
 
-It never requests changes. Findings go on their lines, or in the review text when the line is not in the diff. The review text ends with the model that wrote it, such as "AI review by Claude Sonnet." If the pull request gets a new commit during the review, nothing is posted. A diff above 300,000 characters is left to you, with one notification. A review that fails is tried three times for the same commit, then also left to you; delete `~/.cache/auto-review/tries.json` to try again.
+It never requests changes. A comment review also takes the pull request off your review requests on GitHub, so the notification and the log are what tell you that it still needs you. Findings go on their lines, or in the review text when the line is not in the diff. The review text ends with the model that wrote it, such as "AI review by Claude Sonnet." If the pull request gets a new commit during the review, nothing is posted. A diff above 300,000 characters is left to you, with one notification. A review that fails is tried three times for the same commit, then also left to you; delete `~/.cache/auto-review/tries.json` to try again.
 
 ## Safety
 
-The author of a pull request writes the text that Claude reads, and could try to talk it into an approval. Claude can therefore only read: the files of a temporary checkout, and `gh pr view`, `diff` and `checks`. It gets no MCP servers, and no settings, skills or `CLAUDE.md` from the repo under review. The script does the posting. Claude can still be wrong, so keep a second required reviewer on critical repos.
+The author of a pull request writes the text that Claude reads, and could try to talk it into an approval. Claude can therefore only read: a temporary checkout, the folder of your skill, and `gh pr view`, `diff` and `checks` of that one pull request. Your other files and pull requests stay closed, because what Claude reads could end up in the review. It gets no MCP servers, and no settings, skills or `CLAUDE.md` from the repo under review. The script does the posting. The `permissions.allow` rules of your own `~/.claude/settings.json` do apply, so keep a broad one such as `Read` or `Bash(gh:*)` out of it. Claude can still be wrong, so keep a second required reviewer on critical repos.
 
-A step of the skill that needs another tool, such as `gh api` or Jira, is refused, and the review goes on without it. Add read-only commands to `ALLOWED` in `auto-review.py`. Leave `gh api` out: it can also write.
+A step of the skill that needs another tool, such as Jira, is refused, and the review goes on without it. Add read-only commands to `ALLOWED` in `auto-review.py`. `gh api` is always refused: it can also write.
 
 It does not look at CI results. Let branch protection require them.
 

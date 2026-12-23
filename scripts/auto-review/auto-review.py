@@ -30,14 +30,16 @@ PLIST = Path.home() / "Library/LaunchAgents" / f"{LABEL}.plist"
 LOG = Path.home() / "Library/Logs/auto-review.log"
 TRIES = Path.home() / ".cache/auto-review/tries.json"  # {"<url>@<commit>": failed reviews}
 SKILL = "pr-review"  # your own review skill, in ~/.claude/skills
-ALLOWED = ["Read", "Grep", "Glob", "Bash(gh pr view:*)", "Bash(gh pr diff:*)", "Bash(gh pr checks:*)"]
-DENIED = ["Edit", "Write", "Bash(gh pr review:*)", "Bash(gh pr comment:*)", "Bash(gh pr merge:*)"]
+TOOLS = "Read,Grep,Glob,Bash"  # the only tools; outside the checkout and the skill's folder, reading needs a rule
+ALLOWED = ["gh pr view {url}", "gh pr diff {url}", "gh pr checks {url}"]  # Bash commands, for this pull request only
+DENIED = ["gh pr review", "gh pr comment", "gh pr merge", "gh api"]  # also when your own settings allow them
 HANDOVER = ("This is an unattended run. Do not post the review or ask questions: return the finished review as the "
             "structured output, and a script posts it. Write it for the author of the pull request, without a word "
-            "about this run, posting or permissions. The working directory holds the head commit.")
+            "about this run, posting or permissions. The working directory holds the head commit. The gh commands you "
+            "may run start with: ")
 
-FIELDS = """number title body url headRefOid state repository { nameWithOwner }
-  reviewRequests(first: 50) { nodes { asCodeOwner requestedReviewer { __typename
+FIELDS = """number url headRefOid state repository { nameWithOwner }
+  reviewRequests(first: 50) { nodes { asCodeOwner requestedReviewer {
     ... on User { login }
     ... on Team { members(query: $me, first: 20) { nodes { login } } } } } }
   reviews(author: $me, last: 50) { nodes { commit { oid } } }"""
@@ -56,7 +58,10 @@ SCHEMA = {
 
 
 def run(*cmd, **kwargs):
-    done = subprocess.run(cmd, capture_output=True, text=True, **kwargs)
+    try:  # errors="replace": a diff can hold bytes that are not UTF-8
+        done = subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace", **kwargs)
+    except subprocess.TimeoutExpired as error:
+        raise RuntimeError(f"{' '.join(cmd[:3])} took longer than {error.timeout:.0f} s") from None
     if done.returncode:
         raise RuntimeError(f"{' '.join(cmd[:3])} failed: {(done.stderr or done.stdout).strip()[:500]}")
     return done.stdout
@@ -86,20 +91,17 @@ def waiting(me):
 
 def commentable(diff):
     """The (path, line) pairs of the new version that GitHub accepts an inline comment on."""
-    found, path, line, old_left, new_left = set(), None, 0, 0, 0
-    for text in diff.splitlines():
-        if old_left > 0 or new_left > 0:  # inside a hunk
-            if text.startswith("-"):
-                old_left -= 1
-            elif text.startswith("+") or not text.startswith("\\"):
-                if path:
-                    found.add((path, line))
-                line, new_left = line + 1, new_left - 1
-                old_left -= not text.startswith("+")
-        elif text.startswith("+++ "):
-            path = text[6:].rstrip("\t") if text.startswith("+++ b/") else None
-        elif hunk := re.match(r"@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", text):
-            old_left, line, new_left = int(hunk[1] or 1), int(hunk[2]), int(hunk[3] or 1)
+    found, path, line = set(), None, 0  # line 0: in a file's header, where "+++ " is the path and not an added line
+    for text in diff.split("\n"):  # not splitlines(), which also splits at a form feed inside a line
+        if text.startswith("diff --git "):
+            path, line = None, 0
+        elif hunk := re.match(r"@@ -\S+ \+(\d+)", text):
+            line = int(hunk[1])
+        elif line and text.startswith(("+", " ")):
+            found.add((path, line))
+            line += 1
+        elif not line and text.startswith("+++ b/"):
+            path = text[6:].rstrip("\t")
     return found
 
 
@@ -115,12 +117,15 @@ def checkout(pr, folder):
 
 
 def ask_claude(pr, folder):
-    """The review of your own skill, as SCHEMA. Claude can read the files and the pull request, and post nothing.
+    """The review of your own skill, as SCHEMA. Claude can read the checkout and this pull request, and post nothing.
     Settings, skills and CLAUDE.md of the repo are not loaded: the author of the pull request could have changed them."""
+    allowed = [command.format(url=pr["url"]) for command in ALLOWED]
     out = json.loads(run(
-        "claude", "-p", f"/{SKILL} {pr['url']}", "--model", MODEL, "--append-system-prompt", HANDOVER,
+        "claude", "-p", f"/{SKILL} {pr['url']}", "--model", MODEL, "--append-system-prompt", HANDOVER + ", ".join(allowed),
         "--setting-sources", "user", "--strict-mcp-config", "--permission-mode", "manual", "--permission-prompts", "none",
-        "--allowedTools", *ALLOWED, "--disallowedTools", *DENIED, "--no-session-persistence",
+        "--tools", TOOLS, "--add-dir", str(Path.home() / ".claude/skills" / SKILL),
+        "--allowedTools", *(f"Bash({c}:*)" for c in allowed), "--disallowedTools", *(f"Bash({c}:*)" for c in DENIED),
+        "--no-session-persistence",
         "--output-format", "json", "--json-schema", json.dumps(SCHEMA),
         stdin=subprocess.DEVNULL, cwd=folder, timeout=1800))
     if out.get("is_error") or not out.get("structured_output"):
@@ -182,6 +187,8 @@ def save_tries(tries):
 def review_all(dry_run=False, url=None):
     me = run("gh", "api", "user", "--jq", ".login").strip()
     prs = [graphql(ONE, url=url, me=me)["resource"]] if url else waiting(me)
+    if not all(prs):
+        sys.exit(f"not a pull request: {url}")
     keys = {pr["url"]: f"{pr['url']}@{pr['headRefOid']}" for pr in prs}
     tries = {}
     if not dry_run:  # keep the counts of waiting commits only, and leave out those that were tried enough
@@ -195,7 +202,7 @@ def review_all(dry_run=False, url=None):
             outcome = review(pr, me, dry_run)
             if outcome == TOO_LARGE:
                 tries[keys[pr["url"]]] = MAX_TRIES
-        except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as error:
+        except (RuntimeError, OSError, ValueError) as error:
             outcome, failed = f"failed: {str(error)[:300]}", True
             tries[keys[pr["url"]]] = tries.get(keys[pr["url"]], 0) + 1
         print(f"  {name}: {outcome}", flush=True)
