@@ -123,5 +123,19 @@ class Schedule(unittest.TestCase):
         self.assertEqual(self.runs(mock.Mock(side_effect=RuntimeError("x")), 5, dry_run=True), 5)
 
 
+class Skill(unittest.TestCase):
+    def test_stops_without_the_skill(self):
+        with tempfile.TemporaryDirectory() as home, mock.patch.object(pr_review.Path, "home", return_value=Path(home)), \
+                mock.patch.multiple(pr_review, review_all=mock.Mock(return_value=0), schedule=mock.Mock()):
+            for args in ([], ["--dry-run"], ["start"]):
+                self.assertRaises(SystemExit, pr_review.main, args)
+            pr_review.review_all.assert_not_called()
+            pr_review.schedule.assert_not_called()
+            skill = Path(home) / ".claude/skills" / pr_review.SKILL
+            skill.mkdir(parents=True)
+            (skill / "SKILL.md").touch()
+            self.assertEqual(pr_review.main([]), 0)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -6,7 +6,7 @@ Usage:
   pr-review.py --dry-run [<pr-url>]    print the reviews, post nothing; with a URL, review that pull request
   pr-review.py start | stop | status  the launchd job that runs it on weekdays (macOS)
 
-Needs gh (signed in), git and claude. Read README.md in this folder before the first real run.
+The review comes from your own pr-review skill. Needs gh (signed in), git, claude and that skill. Read README.md in this folder before the first real run.
 """
 import datetime
 import json
@@ -28,7 +28,12 @@ LABEL = "com.user.pr-review"
 PLIST = Path.home() / "Library/LaunchAgents" / f"{LABEL}.plist"
 LOG = Path.home() / "Library/Logs/pr-review.log"
 TRIES = Path.home() / ".cache/pr-review/tries.json"  # {"<url>@<commit>": failed reviews}
-PROMPT = Path(__file__).with_name("prompt.md")
+SKILL = "pr-review"  # your own review skill, in ~/.claude/skills
+ALLOWED = ["Read", "Grep", "Glob", "Bash(gh pr view:*)", "Bash(gh pr diff:*)", "Bash(gh pr checks:*)"]
+DENIED = ["Edit", "Write", "Bash(gh pr review:*)", "Bash(gh pr comment:*)", "Bash(gh pr merge:*)"]
+HANDOVER = ("This is an unattended run. Do not post the review or ask questions: return the finished review as the "
+            "structured output, and a script posts it. Write it for the author of the pull request, without a word "
+            "about this run, posting or permissions. The working directory holds the head commit.")
 
 FIELDS = """number title body url headRefOid state repository { nameWithOwner }
   reviewRequests(first: 50) { nodes { asCodeOwner requestedReviewer { __typename
@@ -40,12 +45,13 @@ ONE = "query($url: URI!, $me: String!) { resource(url: $url) { ... on PullReques
 SCHEMA = {
     "type": "object", "additionalProperties": False, "required": ["summary", "approve", "findings"],
     "properties": {
-        "summary": {"type": "string"},
-        "approve": {"type": "boolean"},
+        "summary": {"type": "string", "description": "the verdict in one to three sentences"},
+        "approve": {"type": "boolean", "description": "false when a finding is blocking or you are unsure"},
         "findings": {"type": "array", "items": {
             "type": "object", "additionalProperties": False, "required": ["path", "line", "blocking", "comment"],
-            "properties": {"path": {"type": "string"}, "line": {"type": "integer"},
-                           "blocking": {"type": "boolean"}, "comment": {"type": "string"}}}}}}
+            "properties": {"path": {"type": "string"},
+                           "line": {"type": "integer", "description": "in the new version of the file"},
+                           "blocking": {"type": "boolean", "description": "must be fixed before the merge"}, "comment": {"type": "string"}}}}}}
 
 
 def run(*cmd, **kwargs):
@@ -107,16 +113,17 @@ def checkout(pr, folder):
     run(*git, "checkout", "-q", pr["headRefOid"], env=env)
 
 
-def ask_claude(pr, diff, folder):
-    """The review as SCHEMA. Claude can only read files here: no shell, no network, and no settings, skills or
-    CLAUDE.md, because the author of the pull request could have written those."""
-    text = f"{PROMPT.read_text()}\n<title>{pr['title']}</title>\n<description>\n{pr['body']}\n</description>\n<diff>\n{diff}\n</diff>\n"
+def ask_claude(pr, folder):
+    """The review of your own skill, as SCHEMA. Claude can read the files and the pull request, and post nothing.
+    Settings, skills and CLAUDE.md of the repo are not loaded: the author of the pull request could have changed them."""
     out = json.loads(run(
-        "claude", "-p", "--model", MODEL, "--restricted", "--safe-mode", "--strict-mcp-config",
-        "--tools", "Read,Grep,Glob", "--permission-prompts", "none", "--no-session-persistence",
-        "--output-format", "json", "--json-schema", json.dumps(SCHEMA), input=text, cwd=folder, timeout=1800))
+        "claude", "-p", f"/{SKILL} {pr['url']}", "--model", MODEL, "--append-system-prompt", HANDOVER,
+        "--setting-sources", "user", "--strict-mcp-config", "--permission-mode", "manual", "--permission-prompts", "none",
+        "--allowedTools", *ALLOWED, "--disallowedTools", *DENIED, "--no-session-persistence",
+        "--output-format", "json", "--json-schema", json.dumps(SCHEMA),
+        stdin=subprocess.DEVNULL, cwd=folder, timeout=1800))
     if out.get("is_error") or not out.get("structured_output"):
-        raise RuntimeError(f"claude gave no review: {str(out.get('result'))[:500]}")
+        raise RuntimeError(f"/{SKILL} gave no review: {str(out.get('result'))[:500]}")
     return out["structured_output"]
 
 
@@ -142,7 +149,7 @@ def review(pr, me, dry_run):
         return TOO_LARGE
     with tempfile.TemporaryDirectory(prefix="pr-review-") as folder:
         checkout(pr, folder)
-        result = build_review(ask_claude(pr, diff, folder), diff, pr["headRefOid"])
+        result = build_review(ask_claude(pr, folder), diff, pr["headRefOid"])
     if dry_run:
         print(json.dumps(result, indent=2, ensure_ascii=False))
         return f"dry run, would post {result['event']}"
@@ -220,12 +227,24 @@ def schedule(command):
     print(f"Started: {LABEL}, weekdays, {len(TIMES)} times from {TIMES[0][0]:02}:{TIMES[0][1]:02} to {TIMES[-1][0]:02}:{TIMES[-1][1]:02}. Log: {LOG}")
 
 
+def need_skill():
+    """Stops when the skill is missing: Claude would then make up its own review, and could approve."""
+    home = Path.home() / ".claude"
+    if not any(p.is_file() for p in (home / "skills" / SKILL / "SKILL.md", home / "commands" / f"{SKILL}.md")):
+        sys.exit(f"no {SKILL} skill in {home / 'skills'}; nothing reviewed")
+
+
 def main(args):
-    if args in (["start"], ["stop"], ["status"]):
+    if args in (["stop"], ["status"]):
         return schedule(args[0])
+    if args == ["start"]:
+        need_skill()
+        return schedule("start")
     if not args:
+        need_skill()
         return review_all()
     if args[0] == "--dry-run" and len(args) <= 2:
+        need_skill()
         return review_all(dry_run=True, url=args[1] if len(args) == 2 else None)
     sys.exit(__doc__)
 

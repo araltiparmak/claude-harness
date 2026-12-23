@@ -1,6 +1,6 @@
 # pr-review
 
-Reviews the pull requests that wait for you as a code owner, with Claude on Sonnet, and posts the result from your GitHub account. `gh` finds the pull requests, so a run with nothing to review uses no tokens.
+Reviews the pull requests that wait for you as a code owner, with your own `pr-review` skill on Sonnet, and posts the result from your GitHub account. `gh` finds the pull requests, so a run with nothing to review uses no tokens.
 
 **It can approve.** An approval may be all that a pull request needs to merge, so do a dry run first.
 
@@ -15,7 +15,7 @@ scripts/pr-review/pr-review.py status
 scripts/pr-review/pr-review.py stop
 ```
 
-It needs `git`, `claude` and `gh`, both signed in; `gh` needs the `read:org` scope to see team members. `start` is macOS only. Run `start` again after you change the times or move the repo. Each run writes to `~/Library/Logs/pr-review.log` and shows a notification for each pull request.
+It runs `/pr-review <pr-url>`, so that skill must be in `~/.claude/skills` on the computer; this repo does not include it, and without it the script stops. It also needs `git`, `claude` and `gh`, both signed in; `gh` needs the `read:org` scope to see team members. `start` is macOS only. Run `start` again after you change the times or move the repo. Each run writes to `~/Library/Logs/pr-review.log` and shows a notification for each pull request.
 
 ## Which pull requests
 
@@ -38,10 +38,12 @@ It never requests changes. Findings go on their lines, or in the review text whe
 
 ## Safety
 
-The author of a pull request writes the text that Claude reads, and could try to talk it into an approval. Claude therefore gets only `Read`, `Grep` and `Glob` on a temporary checkout, with no shell, network, settings, skills or `CLAUDE.md`; the script does the posting. This limits what a hostile pull request can do, but Claude can still be wrong, so keep a second required reviewer on critical repos.
+The author of a pull request writes the text that Claude reads, and could try to talk it into an approval. Claude can therefore only read: the files of a temporary checkout, and `gh pr view`, `diff` and `checks`. It gets no MCP servers, and no settings, skills or `CLAUDE.md` from the repo under review. The script does the posting. Claude can still be wrong, so keep a second required reviewer on critical repos.
+
+A step of the skill that needs another tool, such as `gh api` or Jira, is refused, and the review goes on without it. Add read-only commands to `ALLOWED` in `pr-review.py`. Leave `gh api` out: it can also write.
 
 It does not look at CI results. Let branch protection require them.
 
 ## Change it
 
-The model, age limit, size limit and times are constants at the top of `pr-review.py`. The review instructions are in `prompt.md`.
+The review rules are those of your skill. The skill's name, the model, allowed commands, age limit, size limit and times are constants at the top of `pr-review.py`.
