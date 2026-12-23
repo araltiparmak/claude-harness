@@ -54,7 +54,7 @@ Skills sit in group folders; `update.sh` links each one into `~/.claude/skills/`
 |---|---|
 | [diagram](https://github.com/araltiparmak/diagram) | In its own repo. Draws pictures that explain software architecture to senior engineers, for technical docs, a PR, a design document or a page that another skill builds. SVG and PNG, with AWS icons, hand-drawn by default or clean |
 | [slides](skills/show/slides/SKILL.md) | Builds presentation decks (PNG slides or a presentable HTML page) from a JSON spec for a company-wide audience: summary, KPIs, trends, before and after, next steps, or bold one-message slides on bright colour |
-| [trailer](https://github.com/araltiparmak/trailer) | In its own repo. Builds an HTML slide deck that plays like a movie trailer, in one of seven themes, each with its own typeface and a live scene behind the slides ([demo](https://araltiparmak.github.io/trailer/)) |
+| [trailer](https://github.com/araltiparmak/trailer) | In its own repo. Builds an HTML slide deck that plays like a movie trailer, in one of four themes, each with its own typeface and a live scene behind the slides ([demo](https://araltiparmak.github.io/trailer/)) |
 
 ### Dev
 
