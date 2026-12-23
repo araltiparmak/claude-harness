@@ -1,0 +1,210 @@
+#!/usr/bin/env python3
+"""Reviews the open pull requests that wait for you as a code owner, and posts the review from your account.
+
+Usage:
+  pr-review.py                         review every waiting pull request and post the reviews
+  pr-review.py --dry-run [<pr-url>]    print the reviews, post nothing; with a URL, review that pull request
+  pr-review.py start | stop | status  the launchd job that runs it on weekdays (macOS)
+
+Needs gh (signed in), git and claude. Read README.md in this folder before the first real run.
+"""
+import datetime
+import json
+import os
+import plistlib
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+MODEL = "sonnet"
+MAX_AGE_DAYS = 7  # older pull requests are left alone
+MAX_DIFF_CHARS = 300_000  # a larger diff is left to you
+TIMES = [(9, 30), (13, 0), (16, 0)]  # local time, Monday to Friday
+LABEL = "com.user.pr-review"
+PLIST = Path.home() / "Library/LaunchAgents" / f"{LABEL}.plist"
+LOG = Path.home() / "Library/Logs/pr-review.log"
+PROMPT = Path(__file__).with_name("prompt.md")
+
+FIELDS = """number title body url headRefOid state repository { nameWithOwner }
+  reviewRequests(first: 50) { nodes { asCodeOwner requestedReviewer { __typename
+    ... on User { login }
+    ... on Team { members(query: $me, first: 20) { nodes { login } } } } } }
+  reviews(author: $me, last: 50) { nodes { commit { oid } } }"""
+SEARCH = "query($q: String!, $me: String!) { search(query: $q, type: ISSUE, first: 50) { nodes { ... on PullRequest { %s } } } }" % FIELDS
+ONE = "query($url: URI!, $me: String!) { resource(url: $url) { ... on PullRequest { %s } } }" % FIELDS
+SCHEMA = {
+    "type": "object", "additionalProperties": False, "required": ["summary", "approve", "findings"],
+    "properties": {
+        "summary": {"type": "string"},
+        "approve": {"type": "boolean"},
+        "findings": {"type": "array", "items": {
+            "type": "object", "additionalProperties": False, "required": ["path", "line", "blocking", "comment"],
+            "properties": {"path": {"type": "string"}, "line": {"type": "integer"},
+                           "blocking": {"type": "boolean"}, "comment": {"type": "string"}}}}}}
+
+
+def run(*cmd, **kwargs):
+    done = subprocess.run(cmd, capture_output=True, text=True, **kwargs)
+    if done.returncode:
+        raise RuntimeError(f"{' '.join(cmd[:3])} failed: {(done.stderr or done.stdout).strip()[:500]}")
+    return done.stdout
+
+
+def graphql(query, **variables):
+    args = [a for name, value in variables.items() for a in ("-f", f"{name}={value}")]
+    return json.loads(run("gh", "api", "graphql", "-f", f"query={query}", *args))["data"]
+
+
+def waits_for_me(pr, me):
+    """Open, requested from me or my team because of CODEOWNERS, and its last commit has no review of mine."""
+    def mine(request):
+        reviewer = request["requestedReviewer"] or {}
+        logins = [reviewer.get("login")] + [m["login"] for m in reviewer.get("members", {}).get("nodes", [])]
+        return request["asCodeOwner"] and me in logins
+    reviewed = {(r["commit"] or {}).get("oid") for r in pr["reviews"]["nodes"]}
+    return (pr["state"] == "OPEN" and pr["headRefOid"] not in reviewed
+            and any(mine(r) for r in pr["reviewRequests"]["nodes"]))
+
+
+def waiting(me):
+    since = datetime.date.today() - datetime.timedelta(days=MAX_AGE_DAYS)
+    q = f"is:pr is:open draft:false archived:false review-requested:{me} created:>={since}"
+    return [pr for pr in graphql(SEARCH, q=q, me=me)["search"]["nodes"] if waits_for_me(pr, me)]
+
+
+def commentable(diff):
+    """The (path, line) pairs of the new version that GitHub accepts an inline comment on."""
+    found, path, line, old_left, new_left = set(), None, 0, 0, 0
+    for text in diff.splitlines():
+        if old_left > 0 or new_left > 0:  # inside a hunk
+            if text.startswith("-"):
+                old_left -= 1
+            elif text.startswith("+") or not text.startswith("\\"):
+                if path:
+                    found.add((path, line))
+                line, new_left = line + 1, new_left - 1
+                old_left -= not text.startswith("+")
+        elif text.startswith("+++ "):
+            path = text[6:].rstrip("\t") if text.startswith("+++ b/") else None
+        elif hunk := re.match(r"@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", text):
+            old_left, line, new_left = int(hunk[1] or 1), int(hunk[2]), int(hunk[3] or 1)
+    return found
+
+
+def checkout(pr, folder):
+    """The head commit as plain files: no hooks, no symlinks, no LFS downloads."""
+    git = ["git", "-C", str(folder), "-c", "core.symlinks=false", "-c", "credential.helper=",
+           "-c", "credential.helper=!gh auth git-credential"]
+    env = {**os.environ, "GIT_LFS_SKIP_SMUDGE": "1", "GIT_TERMINAL_PROMPT": "0"}
+    run("git", "init", "-q", str(folder))
+    run(*git, "fetch", "-q", "--depth", "1", f"https://github.com/{pr['repository']['nameWithOwner']}.git",
+        f"refs/pull/{pr['number']}/head", env=env)
+    run(*git, "checkout", "-q", pr["headRefOid"], env=env)
+
+
+def ask_claude(pr, diff, folder):
+    """The review as SCHEMA. Claude can only read files here: no shell, no network, and no settings, skills or
+    CLAUDE.md, because the author of the pull request could have written those."""
+    text = f"{PROMPT.read_text()}\n<title>{pr['title']}</title>\n<description>\n{pr['body']}\n</description>\n<diff>\n{diff}\n</diff>\n"
+    out = json.loads(run(
+        "claude", "-p", "--model", MODEL, "--restricted", "--safe-mode", "--strict-mcp-config",
+        "--tools", "Read,Grep,Glob", "--permission-prompts", "none", "--no-session-persistence",
+        "--output-format", "json", "--json-schema", json.dumps(SCHEMA), input=text, cwd=folder, timeout=1800))
+    if out.get("is_error") or not out.get("structured_output"):
+        raise RuntimeError(f"claude gave no review: {str(out.get('result'))[:500]}")
+    return out["structured_output"]
+
+
+def build_review(answer, diff, sha):
+    """The GitHub review. It approves only when Claude approves and no finding is blocking; it never requests changes."""
+    lines, inline, rest = commentable(diff), [], []
+    for f in answer["findings"]:
+        comment = f["comment"] if f["blocking"] else f"Minor: {f['comment']}"
+        if (f["path"], f["line"]) in lines:
+            inline.append({"path": f["path"], "line": f["line"], "side": "RIGHT", "body": comment})
+        else:
+            rest.append(f"- `{f['path']}:{f['line']}` {comment}")
+    approve = answer["approve"] and not any(f["blocking"] for f in answer["findings"])
+    body = "\n\n".join(filter(None, [answer["summary"], "\n".join(rest), f"_Automated review by Claude ({MODEL})._"]))
+    return {"commit_id": sha, "event": "APPROVE" if approve else "COMMENT", "body": body, "comments": inline}
+
+
+def review(pr, me, dry_run):
+    """Reviews one pull request and returns what happened, in a few words."""
+    api = f"repos/{pr['repository']['nameWithOwner']}/pulls/{pr['number']}"
+    diff = run("gh", "api", api, "-H", "Accept: application/vnd.github.diff")
+    if len(diff) > MAX_DIFF_CHARS:
+        return "too large, review it yourself"
+    with tempfile.TemporaryDirectory(prefix="pr-review-") as folder:
+        checkout(pr, folder)
+        result = build_review(ask_claude(pr, diff, folder), diff, pr["headRefOid"])
+    if dry_run:
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+        return f"dry run, would post {result['event']}"
+    now = graphql(ONE, url=pr["url"], me=me)["resource"]
+    if now["headRefOid"] != pr["headRefOid"] or not waits_for_me(now, me):
+        return "changed during the review, skipped"
+    run("gh", "api", f"{api}/reviews", "--input", "-", input=json.dumps(result))
+    return "approved" if result["event"] == "APPROVE" else "commented, not approved"
+
+
+def notify(text):
+    if sys.platform == "darwin":
+        subprocess.run(["osascript", "-e", "on run argv", "-e", 'display notification (item 1 of argv) with title "PR review"',
+                        "-e", "end run", text], capture_output=True)
+
+
+def review_all(dry_run=False, url=None):
+    me = run("gh", "api", "user", "--jq", ".login").strip()
+    prs = [graphql(ONE, url=url, me=me)["resource"]] if url else waiting(me)
+    print(f"{datetime.datetime.now():%Y-%m-%d %H:%M} {len(prs)} to review", flush=True)
+    failed = False
+    for pr in prs:
+        name = f"{pr['repository']['nameWithOwner']}#{pr['number']}"
+        try:
+            outcome = review(pr, me, dry_run)
+        except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as error:
+            outcome, failed = f"failed: {str(error)[:300]}", True
+        print(f"  {name}: {outcome}", flush=True)
+        if not dry_run:
+            notify(f"{name}: {outcome}")
+    return int(failed)
+
+
+def schedule(command):
+    domain = f"gui/{os.getuid()}"
+    loaded = subprocess.run(["launchctl", "print", f"{domain}/{LABEL}"], capture_output=True).returncode == 0
+    if command == "status":
+        print(f"{'Running' if loaded else 'Not running'}: {LABEL}. Log: {LOG}")
+        return
+    if loaded:
+        run("launchctl", "bootout", f"{domain}/{LABEL}")
+    PLIST.unlink(missing_ok=True)
+    if command == "stop":
+        print(f"Stopped: {LABEL}")
+        return
+    PLIST.parent.mkdir(parents=True, exist_ok=True)
+    PLIST.write_bytes(plistlib.dumps({
+        "Label": LABEL,
+        "ProgramArguments": [sys.executable, str(Path(__file__).resolve())],
+        "EnvironmentVariables": {"PATH": os.environ["PATH"]},  # launchd has a short PATH without gh and claude
+        "StartCalendarInterval": [{"Weekday": day, "Hour": h, "Minute": m} for day in range(1, 6) for h, m in TIMES],
+        "StandardOutPath": str(LOG), "StandardErrorPath": str(LOG)}))
+    run("launchctl", "bootstrap", domain, str(PLIST))
+    print(f"Started: {LABEL}, weekdays at {', '.join(f'{h:02}:{m:02}' for h, m in TIMES)}. Log: {LOG}")
+
+
+def main(args):
+    if args in (["start"], ["stop"], ["status"]):
+        return schedule(args[0])
+    if not args:
+        return review_all()
+    if args[0] == "--dry-run" and len(args) <= 2:
+        return review_all(dry_run=True, url=args[1] if len(args) == 2 else None)
+    sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

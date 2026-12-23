@@ -104,6 +104,8 @@ To leave skills off a machine, set `SKIP_SKILLS` to group or skill names separat
 
 [`scripts/ci-jobs/ci-jobs.py`](scripts/ci-jobs/ci-jobs.py) lists the CircleCI jobs of your open pull requests and approves the on-hold approval jobs that its config names, by the id that the list shows or at a prompt; `ci-jobs.py serve` opens the same list as a local dashboard with Approve buttons. Copy `ci-jobs.example.json` to `ci-jobs.json` in the same folder (git ignores it) and fill in the job names and, optionally, your Jira site. It needs `CIRCLECI_TOKEN` and a signed-in `gh`.
 
+[`scripts/pr-review/pr-review.py`](scripts/pr-review/README.md) reviews the open pull requests that wait for you as a code owner, with Claude on Sonnet, and posts the review or the approval from your account. A launchd job runs it on weekdays.
+
 `scripts/check/check.sh` checks the repo's consistency and runs in CI on every push, where the slides examples are also built.
 
 ## License

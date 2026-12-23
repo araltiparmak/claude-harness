@@ -1,0 +1,100 @@
+"""Tests for pr-review.py, with a made-up GitHub and Claude: no request leaves this computer."""
+import contextlib
+import copy
+import importlib
+import io
+import json
+import unittest
+from unittest import mock
+
+pr_review = importlib.import_module("pr-review")
+
+DIFF = """diff --git a/app.py b/app.py
+--- a/app.py
++++ b/app.py
+@@ -10,3 +10,3 @@ def f():
+ same
+--- old comment
++++ new comment
+ same
+diff --git a/gone.py b/gone.py
+--- a/gone.py
++++ /dev/null
+@@ -1 +0,0 @@
+-x
+"""
+PR = {"number": 1, "title": "t", "body": "b", "url": "https://github.com/o/r/pull/1", "headRefOid": "new", "state": "OPEN",
+      "repository": {"nameWithOwner": "o/r"}, "reviews": {"nodes": [{"commit": {"oid": "old"}}]},
+      "reviewRequests": {"nodes": [{"asCodeOwner": True, "requestedReviewer": {"__typename": "User", "login": "me"}}]}}
+
+
+def finding(line=11, blocking=True, path="app.py"):
+    return {"path": path, "line": line, "blocking": blocking, "comment": "c"}
+
+
+class Waiting(unittest.TestCase):
+    def check(self, expected, **changes):
+        self.assertEqual(pr_review.waits_for_me({**copy.deepcopy(PR), **changes}, "me"), expected)
+
+    def request(self, owner, reviewer):
+        return {"nodes": [{"asCodeOwner": owner, "requestedReviewer": reviewer}]}
+
+    def test_code_owner(self):
+        self.check(True)
+
+    def test_team_of_mine_only(self):
+        team = {"__typename": "Team", "members": {"nodes": [{"login": "me"}]}}
+        other = {"__typename": "Team", "members": {"nodes": [{"login": "me-too"}]}}
+        self.check(True, reviewRequests=self.request(True, team))
+        self.check(False, reviewRequests=self.request(True, other))
+
+    def test_left_out(self):
+        self.check(False, reviewRequests=self.request(False, {"login": "me"}))
+        self.check(False, reviewRequests=self.request(True, {"login": "someone"}))
+        self.check(False, reviewRequests=self.request(True, None))
+        self.check(False, state="MERGED")
+        self.check(False, reviews={"nodes": [{"commit": {"oid": "new"}}]})
+
+
+class Review(unittest.TestCase):
+    def test_commentable_lines(self):
+        self.assertEqual(pr_review.commentable(DIFF), {("app.py", 10), ("app.py", 11), ("app.py", 12)})
+
+    def build(self, approve, *findings):
+        return pr_review.build_review({"summary": "s", "approve": approve, "findings": list(findings)}, DIFF, "new")
+
+    def test_event(self):
+        self.assertEqual(self.build(True)["event"], "APPROVE")
+        self.assertEqual(self.build(True, finding(blocking=False))["event"], "APPROVE")
+        self.assertEqual(self.build(True, finding())["event"], "COMMENT")
+        self.assertEqual(self.build(False)["event"], "COMMENT")
+
+    def test_finding_outside_the_diff_goes_to_the_body(self):
+        result = self.build(False, finding(), finding(line=99))
+        self.assertEqual([c["line"] for c in result["comments"]], [11])
+        self.assertIn("app.py:99", result["body"])
+
+    def post(self, now, dry_run=False):
+        calls = []
+
+        def run(*cmd, **kwargs):
+            calls.append((cmd, kwargs))
+            return DIFF
+        with mock.patch.multiple(pr_review, run=run, checkout=mock.Mock(), graphql=lambda *a, **k: {"resource": now},
+                                 ask_claude=lambda *a: {"summary": "s", "approve": True, "findings": []}), \
+                contextlib.redirect_stdout(io.StringIO()):
+            outcome = pr_review.review(PR, "me", dry_run)
+        return outcome, [json.loads(k["input"]) for c, k in calls if "input" in k]
+
+    def test_posts_on_the_reviewed_commit(self):
+        outcome, posted = self.post(PR)
+        self.assertEqual(outcome, "approved")
+        self.assertEqual((posted[0]["event"], posted[0]["commit_id"]), ("APPROVE", "new"))
+
+    def test_posts_nothing_after_a_new_push_or_in_a_dry_run(self):
+        self.assertEqual(self.post({**PR, "headRefOid": "newer"})[1], [])
+        self.assertEqual(self.post(PR, dry_run=True)[1], [])
+
+
+if __name__ == "__main__":
+    unittest.main()
