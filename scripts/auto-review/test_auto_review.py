@@ -1,4 +1,4 @@
-"""Tests for pr-review.py, with a made-up GitHub and Claude: no request leaves this computer."""
+"""Tests for auto-review.py, with a made-up GitHub and Claude: no request leaves this computer."""
 import contextlib
 import copy
 import importlib
@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-pr_review = importlib.import_module("pr-review")
+auto_review = importlib.import_module("auto-review")
 
 DIFF = """diff --git a/app.py b/app.py
 --- a/app.py
@@ -36,7 +36,7 @@ def finding(line=11, blocking=True, path="app.py"):
 
 class Waiting(unittest.TestCase):
     def check(self, expected, **changes):
-        self.assertEqual(pr_review.waits_for_me({**copy.deepcopy(PR), **changes}, "me"), expected)
+        self.assertEqual(auto_review.waits_for_me({**copy.deepcopy(PR), **changes}, "me"), expected)
 
     def request(self, owner, reviewer):
         return {"nodes": [{"asCodeOwner": owner, "requestedReviewer": reviewer}]}
@@ -60,10 +60,10 @@ class Waiting(unittest.TestCase):
 
 class Review(unittest.TestCase):
     def test_commentable_lines(self):
-        self.assertEqual(pr_review.commentable(DIFF), {("app.py", 10), ("app.py", 11), ("app.py", 12)})
+        self.assertEqual(auto_review.commentable(DIFF), {("app.py", 10), ("app.py", 11), ("app.py", 12)})
 
     def build(self, approve, *findings):
-        return pr_review.build_review({"summary": "s", "approve": approve, "findings": list(findings)}, DIFF, "new")
+        return auto_review.build_review({"summary": "s", "approve": approve, "findings": list(findings)}, DIFF, "new")
 
     def test_event(self):
         self.assertEqual(self.build(True)["event"], "APPROVE")
@@ -82,10 +82,10 @@ class Review(unittest.TestCase):
         def run(*cmd, **kwargs):
             calls.append((cmd, kwargs))
             return DIFF
-        with mock.patch.multiple(pr_review, run=run, checkout=mock.Mock(), graphql=lambda *a, **k: {"resource": now},
+        with mock.patch.multiple(auto_review, run=run, checkout=mock.Mock(), graphql=lambda *a, **k: {"resource": now},
                                  ask_claude=lambda *a: {"summary": "s", "approve": True, "findings": []}), \
                 contextlib.redirect_stdout(io.StringIO()):
-            outcome = pr_review.review(PR, "me", dry_run)
+            outcome = auto_review.review(PR, "me", dry_run)
         return outcome, [json.loads(k["input"]) for c, k in calls if "input" in k]
 
     def test_posts_on_the_reviewed_commit(self):
@@ -99,42 +99,42 @@ class Review(unittest.TestCase):
 
     def test_names_the_model(self):
         for model, name in (("sonnet", "Sonnet"), ("opus", "Opus")):
-            with mock.patch.object(pr_review, "MODEL", model):
+            with mock.patch.object(auto_review, "MODEL", model):
                 self.assertTrue(self.build(True)["body"].endswith(f"_AI review by Claude {name}._"))
 
 
 class Schedule(unittest.TestCase):
     def test_times(self):
-        times = pr_review.TIMES
+        times = auto_review.TIMES
         self.assertEqual((times[0], times[1], times[-1], len(times)), ((9, 30), (9, 45), (16, 0), 27))
 
     def runs(self, review, times, dry_run=False):
         """How often `review` is called when the job runs `times` times."""
         with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()), mock.patch.multiple(
-                pr_review, run=lambda *a, **k: "me", waiting=lambda me: [PR], notify=mock.Mock(), review=review,
+                auto_review, run=lambda *a, **k: "me", waiting=lambda me: [PR], notify=mock.Mock(), review=review,
                 TRIES=Path(folder) / "new" / "tries.json"):
             for _ in range(times):
-                pr_review.review_all(dry_run)
+                auto_review.review_all(dry_run)
             return review.call_count
 
     def test_does_not_repeat_forever(self):
-        self.assertEqual(self.runs(mock.Mock(side_effect=RuntimeError("x")), 6), pr_review.MAX_TRIES)
-        self.assertEqual(self.runs(mock.Mock(return_value=pr_review.TOO_LARGE), 6), 1)
+        self.assertEqual(self.runs(mock.Mock(side_effect=RuntimeError("x")), 6), auto_review.MAX_TRIES)
+        self.assertEqual(self.runs(mock.Mock(return_value=auto_review.TOO_LARGE), 6), 1)
         self.assertEqual(self.runs(mock.Mock(side_effect=RuntimeError("x")), 5, dry_run=True), 5)
 
 
 class Skill(unittest.TestCase):
     def test_stops_without_the_skill(self):
-        with tempfile.TemporaryDirectory() as home, mock.patch.object(pr_review.Path, "home", return_value=Path(home)), \
-                mock.patch.multiple(pr_review, review_all=mock.Mock(return_value=0), schedule=mock.Mock()):
+        with tempfile.TemporaryDirectory() as home, mock.patch.object(auto_review.Path, "home", return_value=Path(home)), \
+                mock.patch.multiple(auto_review, review_all=mock.Mock(return_value=0), schedule=mock.Mock()):
             for args in ([], ["--dry-run"], ["start"]):
-                self.assertRaises(SystemExit, pr_review.main, args)
-            pr_review.review_all.assert_not_called()
-            pr_review.schedule.assert_not_called()
-            skill = Path(home) / ".claude/skills" / pr_review.SKILL
+                self.assertRaises(SystemExit, auto_review.main, args)
+            auto_review.review_all.assert_not_called()
+            auto_review.schedule.assert_not_called()
+            skill = Path(home) / ".claude/skills" / auto_review.SKILL
             skill.mkdir(parents=True)
             (skill / "SKILL.md").touch()
-            self.assertEqual(pr_review.main([]), 0)
+            self.assertEqual(auto_review.main([]), 0)
 
 
 if __name__ == "__main__":

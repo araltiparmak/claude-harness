@@ -2,11 +2,12 @@
 """Reviews the open pull requests that wait for you as a code owner, and posts the review from your account.
 
 Usage:
-  pr-review.py                         review every waiting pull request and post the reviews
-  pr-review.py --dry-run [<pr-url>]    print the reviews, post nothing; with a URL, review that pull request
-  pr-review.py start | stop | status  the launchd job that runs it on weekdays (macOS)
+  auto-review.py                         review every waiting pull request and post the reviews
+  auto-review.py --dry-run [<pr-url>]    print the reviews, post nothing; with a URL, review that pull request
+  auto-review.py start | stop | status   the launchd job that runs it on weekdays (macOS)
 
-The review comes from your own pr-review skill. Needs gh (signed in), git, claude and that skill. Read README.md in this folder before the first real run.
+The review comes from your own pr-review skill. Needs gh (signed in), git, claude and that skill.
+Read README.md in this folder before the first real run.
 """
 import datetime
 import json
@@ -24,10 +25,10 @@ MAX_DIFF_CHARS = 300_000  # a larger diff is left to you
 TIMES = [divmod(m, 60) for m in range(9 * 60 + 30, 16 * 60 + 1, 15)]  # 09:30 to 16:00 local time, Monday to Friday
 MAX_TRIES = 3  # failed reviews of one commit, before it is left to you
 TOO_LARGE = "too large, review it yourself"
-LABEL = "com.user.pr-review"
+LABEL = "com.user.auto-review"
 PLIST = Path.home() / "Library/LaunchAgents" / f"{LABEL}.plist"
-LOG = Path.home() / "Library/Logs/pr-review.log"
-TRIES = Path.home() / ".cache/pr-review/tries.json"  # {"<url>@<commit>": failed reviews}
+LOG = Path.home() / "Library/Logs/auto-review.log"
+TRIES = Path.home() / ".cache/auto-review/tries.json"  # {"<url>@<commit>": failed reviews}
 SKILL = "pr-review"  # your own review skill, in ~/.claude/skills
 ALLOWED = ["Read", "Grep", "Glob", "Bash(gh pr view:*)", "Bash(gh pr diff:*)", "Bash(gh pr checks:*)"]
 DENIED = ["Edit", "Write", "Bash(gh pr review:*)", "Bash(gh pr comment:*)", "Bash(gh pr merge:*)"]
@@ -147,7 +148,7 @@ def review(pr, me, dry_run):
     diff = run("gh", "api", api, "-H", "Accept: application/vnd.github.diff")
     if len(diff) > MAX_DIFF_CHARS:
         return TOO_LARGE
-    with tempfile.TemporaryDirectory(prefix="pr-review-") as folder:
+    with tempfile.TemporaryDirectory(prefix="auto-review-") as folder:
         checkout(pr, folder)
         result = build_review(ask_claude(pr, folder), diff, pr["headRefOid"])
     if dry_run:
@@ -162,7 +163,7 @@ def review(pr, me, dry_run):
 
 def notify(text):
     if sys.platform == "darwin":
-        subprocess.run(["osascript", "-e", "on run argv", "-e", 'display notification (item 1 of argv) with title "PR review"',
+        subprocess.run(["osascript", "-e", "on run argv", "-e", 'display notification (item 1 of argv) with title "Auto review"',
                         "-e", "end run", text], capture_output=True)
 
 
