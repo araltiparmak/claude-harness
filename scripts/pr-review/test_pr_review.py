@@ -4,7 +4,9 @@ import copy
 import importlib
 import io
 import json
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 pr_review = importlib.import_module("pr-review")
@@ -94,6 +96,31 @@ class Review(unittest.TestCase):
     def test_posts_nothing_after_a_new_push_or_in_a_dry_run(self):
         self.assertEqual(self.post({**PR, "headRefOid": "newer"})[1], [])
         self.assertEqual(self.post(PR, dry_run=True)[1], [])
+
+    def test_names_the_model(self):
+        for model, name in (("sonnet", "Sonnet"), ("opus", "Opus")):
+            with mock.patch.object(pr_review, "MODEL", model):
+                self.assertTrue(self.build(True)["body"].endswith(f"_AI review by Claude {name}._"))
+
+
+class Schedule(unittest.TestCase):
+    def test_times(self):
+        times = pr_review.TIMES
+        self.assertEqual((times[0], times[1], times[-1], len(times)), ((9, 30), (9, 45), (16, 0), 27))
+
+    def runs(self, review, times, dry_run=False):
+        """How often `review` is called when the job runs `times` times."""
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()), mock.patch.multiple(
+                pr_review, run=lambda *a, **k: "me", waiting=lambda me: [PR], notify=mock.Mock(), review=review,
+                TRIES=Path(folder) / "new" / "tries.json"):
+            for _ in range(times):
+                pr_review.review_all(dry_run)
+            return review.call_count
+
+    def test_does_not_repeat_forever(self):
+        self.assertEqual(self.runs(mock.Mock(side_effect=RuntimeError("x")), 6), pr_review.MAX_TRIES)
+        self.assertEqual(self.runs(mock.Mock(return_value=pr_review.TOO_LARGE), 6), 1)
+        self.assertEqual(self.runs(mock.Mock(side_effect=RuntimeError("x")), 5, dry_run=True), 5)
 
 
 if __name__ == "__main__":

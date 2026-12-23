@@ -18,13 +18,16 @@ import sys
 import tempfile
 from pathlib import Path
 
-MODEL = "sonnet"
+MODEL = "sonnet"  # or "opus"; the review text names it
 MAX_AGE_DAYS = 7  # older pull requests are left alone
 MAX_DIFF_CHARS = 300_000  # a larger diff is left to you
-TIMES = [(9, 30), (13, 0), (16, 0)]  # local time, Monday to Friday
+TIMES = [divmod(m, 60) for m in range(9 * 60 + 30, 16 * 60 + 1, 15)]  # 09:30 to 16:00 local time, Monday to Friday
+MAX_TRIES = 3  # failed reviews of one commit, before it is left to you
+TOO_LARGE = "too large, review it yourself"
 LABEL = "com.user.pr-review"
 PLIST = Path.home() / "Library/LaunchAgents" / f"{LABEL}.plist"
 LOG = Path.home() / "Library/Logs/pr-review.log"
+TRIES = Path.home() / ".cache/pr-review/tries.json"  # {"<url>@<commit>": failed reviews}
 PROMPT = Path(__file__).with_name("prompt.md")
 
 FIELDS = """number title body url headRefOid state repository { nameWithOwner }
@@ -127,7 +130,7 @@ def build_review(answer, diff, sha):
         else:
             rest.append(f"- `{f['path']}:{f['line']}` {comment}")
     approve = answer["approve"] and not any(f["blocking"] for f in answer["findings"])
-    body = "\n\n".join(filter(None, [answer["summary"], "\n".join(rest), f"_Automated review by Claude ({MODEL})._"]))
+    body = "\n\n".join(filter(None, [answer["summary"], "\n".join(rest), f"_AI review by Claude {MODEL.capitalize()}._"]))
     return {"commit_id": sha, "event": "APPROVE" if approve else "COMMENT", "body": body, "comments": inline}
 
 
@@ -136,7 +139,7 @@ def review(pr, me, dry_run):
     api = f"repos/{pr['repository']['nameWithOwner']}/pulls/{pr['number']}"
     diff = run("gh", "api", api, "-H", "Accept: application/vnd.github.diff")
     if len(diff) > MAX_DIFF_CHARS:
-        return "too large, review it yourself"
+        return TOO_LARGE
     with tempfile.TemporaryDirectory(prefix="pr-review-") as folder:
         checkout(pr, folder)
         result = build_review(ask_claude(pr, diff, folder), diff, pr["headRefOid"])
@@ -156,19 +159,40 @@ def notify(text):
                         "-e", "end run", text], capture_output=True)
 
 
+def load_tries():
+    try:
+        return json.loads(TRIES.read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def save_tries(tries):
+    TRIES.parent.mkdir(parents=True, exist_ok=True)
+    TRIES.write_text(json.dumps(tries))
+
+
 def review_all(dry_run=False, url=None):
     me = run("gh", "api", "user", "--jq", ".login").strip()
     prs = [graphql(ONE, url=url, me=me)["resource"]] if url else waiting(me)
+    keys = {pr["url"]: f"{pr['url']}@{pr['headRefOid']}" for pr in prs}
+    tries = {}
+    if not dry_run:  # keep the counts of waiting commits only, and leave out those that were tried enough
+        tries = {key: n for key, n in load_tries().items() if key in keys.values()}
+        prs = [pr for pr in prs if tries.get(keys[pr["url"]], 0) < MAX_TRIES]
     print(f"{datetime.datetime.now():%Y-%m-%d %H:%M} {len(prs)} to review", flush=True)
     failed = False
     for pr in prs:
         name = f"{pr['repository']['nameWithOwner']}#{pr['number']}"
         try:
             outcome = review(pr, me, dry_run)
+            if outcome == TOO_LARGE:
+                tries[keys[pr["url"]]] = MAX_TRIES
         except (RuntimeError, OSError, ValueError, subprocess.TimeoutExpired) as error:
             outcome, failed = f"failed: {str(error)[:300]}", True
+            tries[keys[pr["url"]]] = tries.get(keys[pr["url"]], 0) + 1
         print(f"  {name}: {outcome}", flush=True)
         if not dry_run:
+            save_tries(tries)
             notify(f"{name}: {outcome}")
     return int(failed)
 
@@ -193,7 +217,7 @@ def schedule(command):
         "StartCalendarInterval": [{"Weekday": day, "Hour": h, "Minute": m} for day in range(1, 6) for h, m in TIMES],
         "StandardOutPath": str(LOG), "StandardErrorPath": str(LOG)}))
     run("launchctl", "bootstrap", domain, str(PLIST))
-    print(f"Started: {LABEL}, weekdays at {', '.join(f'{h:02}:{m:02}' for h, m in TIMES)}. Log: {LOG}")
+    print(f"Started: {LABEL}, weekdays, {len(TIMES)} times from {TIMES[0][0]:02}:{TIMES[0][1]:02} to {TIMES[-1][0]:02}:{TIMES[-1][1]:02}. Log: {LOG}")
 
 
 def main(args):

@@ -10,7 +10,7 @@ Reviews the pull requests that wait for you as a code owner, with Claude on Sonn
 scripts/pr-review/pr-review.py --dry-run             # print the reviews, post nothing
 scripts/pr-review/pr-review.py --dry-run <pr-url>    # try it on any pull request, also a merged one
 scripts/pr-review/pr-review.py                       # review and post now
-scripts/pr-review/pr-review.py start                 # run on weekdays at 09:30, 13:00 and 16:00
+scripts/pr-review/pr-review.py start                 # run on weekdays, every 15 minutes from 09:30 to 16:00
 scripts/pr-review/pr-review.py status
 scripts/pr-review/pr-review.py stop
 ```
@@ -34,7 +34,7 @@ So a pull request comes back only when it has a new commit and your review is re
 | Understood the change, nothing blocking | Approval, with any minor findings as comments |
 | A blocking finding, or unsure | Comment, no approval |
 
-It never requests changes. Findings go on their lines, or in the review text when the line is not in the diff. The review text ends with a line that says Claude wrote it. If the pull request gets a new commit during the review, nothing is posted. A diff above 300,000 characters is left to you, with a notification.
+It never requests changes. Findings go on their lines, or in the review text when the line is not in the diff. The review text ends with the model that wrote it, such as "AI review by Claude Sonnet." If the pull request gets a new commit during the review, nothing is posted. A diff above 300,000 characters is left to you, with one notification. A review that fails is tried three times for the same commit, then also left to you; delete `~/.cache/pr-review/tries.json` to try again.
 
 ## Safety
 
