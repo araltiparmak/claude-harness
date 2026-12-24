@@ -1,0 +1,12 @@
+# One pull request for all GitHub Actions updates. A release waits 7 days before it is proposed; security fixes do not wait.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
