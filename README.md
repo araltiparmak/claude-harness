@@ -9,7 +9,7 @@ A Claude Code setup as code: a set of skills, settings and global instructions, 
 ```mermaid
 flowchart LR
   H["claude-harness<br/>(this repo, public)"]
-  D["diagram, trailer<br/>(skills with their own repo)"]
+  D["diagram, trailer, worklog<br/>(skills with their own repo)"]
   U(["scripts/update/update.sh"])
   C["~/.claude<br/>skills/ · settings.json · CLAUDE.md"]
   H --> U
@@ -24,7 +24,7 @@ flowchart LR
   linkStyle default stroke:#64748b,stroke-width:2px
 ```
 
-`update.sh` pulls this repo, [diagram](https://github.com/araltiparmak/diagram) and [trailer](https://github.com/araltiparmak/trailer), which it clones beside this one the first time, then:
+`update.sh` pulls this repo, [diagram](https://github.com/araltiparmak/diagram), [trailer](https://github.com/araltiparmak/trailer) and [worklog](https://github.com/araltiparmak/worklog), which it clones beside this one the first time, then:
 
 - **Skills:** symlinks every skill into `~/.claude/skills/`, so a pull is all an update needs. Skills from anywhere else are left alone.
 - **Settings:** puts the entries of [`claude/settings.json`](claude/settings.json) into `~/.claude/settings.json` and leaves every other entry there alone. If one of its own entries was changed in the live file since the last run, the script names it and writes nothing, so no setting is lost silently. The model is the exception: `/model` writes it during normal use, so the next run puts back the repo's model.
@@ -34,7 +34,7 @@ flowchart LR
 
 ## The setup
 
-[`claude/settings.json`](claude/settings.json): auto mode; Terraform and Terragrunt `apply`/`destroy` (also through the `ta`, `tga` and `tg` aliases of [terminal-aliases](https://github.com/araltiparmak/terminal-aliases), which Claude's shell loads too), secrets (`.env` files but not `.env.example`, Terraform state, and the AWS, SSH, `gh` and npm logins) and large generated files denied; Opus at its default effort, with Sonnet as the fallback. The `cc-status` hooks need iTerm2; with another terminal, delete those and keep the `SessionEnd` one that adds each session to the [worklog](skills/worklog/README.md) ledger.
+[`claude/settings.json`](claude/settings.json): auto mode; Terraform and Terragrunt `apply`/`destroy` (also through the `ta`, `tga` and `tg` aliases of [terminal-aliases](https://github.com/araltiparmak/terminal-aliases), which Claude's shell loads too), secrets (`.env` files but not `.env.example`, Terraform state, and the AWS, SSH, `gh` and npm logins) and large generated files denied; Opus at its default effort, with Sonnet as the fallback. The `cc-status` hooks need iTerm2; with another terminal, delete those and keep the `SessionEnd` one that adds each session to the [worklog](https://github.com/araltiparmak/worklog) ledger.
 
 ## Skills
 
@@ -69,7 +69,7 @@ Skills sit in group folders; `update.sh` links each one into `~/.claude/skills/`
 
 | Skill | What it does |
 |---|---|
-| [worklog](skills/worklog/SKILL.md) | Measures how you use Claude Code (tips, tokens, context, session quality, the most expensive sessions) and what the work was (Jira tickets with outcomes, time and cost, pull requests, reviews), from a `SessionEnd` ledger; `share` publishes the page as a private Artifact link; `context` lists every skill, plugin and MCP server that loads into each session, with its token cost, how often recent sessions used it and where to turn it off (user-invoked: `/worklog`) |
+| [worklog](https://github.com/araltiparmak/worklog) | In its own repo. Measures how you use Claude Code (tips, tokens, context, session quality, the most expensive sessions) and what the work was (Jira tickets with outcomes, time and cost, pull requests, reviews), from a `SessionEnd` ledger; `share` publishes the page as a private Artifact link; `context` lists every skill, plugin and MCP server that loads into each session, with its token cost, how often recent sessions used it and where to turn it off (user-invoked: `/worklog`) |
 
 ### Todo
 
@@ -87,6 +87,7 @@ Install any of the skills above with [skills.sh](https://skills.sh):
 npx skills@latest add araltiparmak/claude-harness
 npx skills@latest add araltiparmak/diagram
 npx skills@latest add araltiparmak/trailer
+npx skills@latest add araltiparmak/worklog
 ```
 
 `react-app` ships its own scaffolder, [`cra.sh`](skills/dev/react-app/cra.sh). It needs Node 24, and creates projects in the folder named by `CRA_DIR` (default `~/dev`).

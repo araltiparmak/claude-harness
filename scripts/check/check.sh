@@ -50,7 +50,10 @@ if [[ -f "$aliases" ]]; then
     [[ -e "$path" ]] || problem "terminal-aliases calls a missing file: $path"
   done < <(sed -nE 's|^alias .*/claude-harness/([^" ]+).*|\1|p' "$aliases")
   while IFS= read -r path; do
-    [[ -n "$(find skills -path "*/$path")" ]] || problem "terminal-aliases calls a missing skill file: $path"
+    # A skill with its own repo is looked up in that clone, and skipped when it is not there.
+    own="../${path%%/*}"
+    if grep -qF "/${path%%/*}\"" scripts/update/update.sh && [[ ! -d "$own" ]]; then continue; fi
+    [[ -n "$(find skills "$own/skills" -path "*/$path" 2>/dev/null)" ]] || problem "terminal-aliases calls a missing skill file: $path"
   done < <(sed -nE 's|^alias .*/\.claude/skills/([^" ]+).*|\1|p' "$aliases")
   while IFS= read -r name; do
     grep -qF "\"Bash($name:*)\"" claude/settings.json || problem "the alias $name runs apply or destroy, and claude/settings.json does not deny it"
