@@ -29,7 +29,7 @@ Less is more: a requirement you drop or a line you delete costs nothing now and 
 
 Load a thing only where it is used: not installed is cheapest, then installed for one project (`--scope project` or `local`), then for the user, which every session pays for.
 
-- **List what loads, and remove what you do not use** (high): `/context` shows the size of each part. `/worklog context`, from the `worklog` skill in claude-harness, also shows how often recent sessions used each item and the setting or command that turns it off.
+- **List what loads, and remove what you do not use** (high): `/context` shows the size of each part. `/worklog context`, from the [worklog](https://github.com/araltiparmak/worklog) skill, also shows how often recent sessions used each item and the setting or command that turns it off.
 - **Prefer a CLI to an MCP server** (high): a server adds its tool names and instructions to every session, a CLI costs nothing until it runs. `gh` instead of the GitHub MCP, `cf` instead of a Cloudflare MCP, `aws`, `supabase`, or a small skill that calls the web API, such as `sonar` in claude-harness instead of the SonarQube MCP.
 - **Keep user-scope MCP servers at zero** (high): add a server only in the repo that needs it, from its folder: `claude mcp add --scope project <name> ...`. Playwright MCP returns large page snapshots, so it belongs only in repos that test a UI. `/mcp` turns a server off for the current project.
 - **Turn off what claude.ai syncs and you do not use** (low, optional): start with connectors and plugins. Unused skills save little: on one machine, 15 of them were 2.6% of the context and under 2% of the cost. All of it stays in claude.ai chats.

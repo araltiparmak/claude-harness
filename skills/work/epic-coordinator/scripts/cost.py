@@ -20,7 +20,7 @@ from pathlib import Path
 
 from epic import config, names_ticket
 
-sys.path.append(str(Path(__file__).resolve().parents[3] / "worklog"))
+sys.path.append(str(Path.home() / ".claude" / "skills" / "worklog"))  # update.sh links it there
 from ledger import PROJECTS, SYNTHETIC, active_minutes, price, records  # noqa: E402
 
 

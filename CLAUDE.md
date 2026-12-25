@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-This repo holds a Claude Code setup: general-purpose skills (`skills/<group>/<name>/`), settings and global instructions (`claude/`), and `scripts/update/update.sh`, which installs all of it into `~/.claude`. The repo is public. Anything tied to private projects, accounts or data goes in a separate private repo with its own install script. A skill can also have its own public repo, like `diagram` and `trailer`: `update.sh` clones it beside this repo and links it from there, so edit it in that clone. `update.sh` touches only the skills of these repos and this repo's settings.
+This repo holds a Claude Code setup: general-purpose skills (`skills/<group>/<name>/`), settings and global instructions (`claude/`), and `scripts/update/update.sh`, which installs all of it into `~/.claude`. The repo is public. Anything tied to private projects, accounts or data goes in a separate private repo with its own install script. A skill can also have its own public repo, like `diagram`, `trailer` and `worklog`: `update.sh` clones it beside this repo and links it from there, so edit it in that clone. `update.sh` touches only the skills of these repos and this repo's settings.
 
 ## Language
 
@@ -14,14 +14,14 @@ skills/<group>/<name>/
   <anything>     reference docs, scripts, profiles the skill names by path
 ```
 
-Related skills share a group folder, such as `show/` or `dev/`. A folder with a `SKILL.md` is a skill, at any depth; a folder without one is a group. Skill names stay unique across groups, because `update.sh` links each skill into `~/.claude/skills/<name>` by name. A skill that needs a file from outside its folder resolves its own path with `cd -P` and `pwd -P`, since that path is a symlink. A skill with no relatives, like `worklog`, sits directly in `skills/`. `archive/` holds skills that are kept but not installed.
+Related skills share a group folder, such as `show/` or `dev/`. A folder with a `SKILL.md` is a skill, at any depth; a folder without one is a group. Skill names stay unique across groups, because `update.sh` links each skill into `~/.claude/skills/<name>` by name. A skill that needs a file from outside its folder resolves its own path with `cd -P` and `pwd -P`, since that path is a symlink. A skill with no relatives, like `todo`, sits directly in `skills/`. `archive/` holds skills that are kept but not installed.
 
 `SKILL.md` frontmatter needs `name` (matches the folder, kebab-case) and `description`. Write the description as the trigger: what the skill does, then the phrases or situations that should fire it, one phrase per distinct case. Keep it valid YAML: no colon followed by a space, and no ` #`. Add `disable-model-invocation: true` for a skill that should run only when typed by name. Leave `allowed-tools` out: the setup runs in auto mode, where it would only skip the classifier. Leave `model` unset so the skill runs on the session's model, unless the skill does only mechanical work, like `epic-coordinator` (`model: sonnet`).
 
-## Used from other repos
+## Links with other repos
 
-- `terminal-aliases` calls `scripts/update/update.sh`, `skills/worklog/worklog.py` and `skills/dev/react-app/cra.sh` by path. When you move or remove one, change its alias in the same go: nothing else reports the broken path.
-- `skills/worklog/` is also published as its own repo, `worklog`, with the same files. Make a change in both.
+- `terminal-aliases` calls `scripts/update/update.sh`, `scripts/auto-review/auto-review.py` and `skills/dev/react-app/cra.sh` by path. When you move or remove one, change its alias in the same go: nothing else reports the broken path.
+- `epic-coordinator` prices sessions with `ledger.py` of the `worklog` repo, which it finds at `~/.claude/skills/worklog`. CI clones that repo for the test.
 
 ## Settings
 

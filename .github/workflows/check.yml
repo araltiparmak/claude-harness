@@ -18,6 +18,11 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
+      - name: Link the worklog skill, which epic-coordinator imports
+        run: |
+          git clone --quiet --depth 1 https://github.com/araltiparmak/worklog.git "$RUNNER_TEMP/worklog"
+          mkdir -p ~/.claude/skills
+          ln -s "$RUNNER_TEMP/worklog/skills/worklog" ~/.claude/skills/worklog
       - run: scripts/check/check.sh
       - name: Build the slides examples
         run: |

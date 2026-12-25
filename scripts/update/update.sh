@@ -11,7 +11,7 @@ set -euo pipefail
 MINE="$(cd "$(dirname "$0")/../.." && pwd)"
 DEST="$HOME/.claude/skills"
 # A skill with a repo of its own is cloned beside this repo and linked from there.
-REPOS=("$MINE" "$(dirname "$MINE")/diagram" "$(dirname "$MINE")/trailer")
+REPOS=("$MINE" "$(dirname "$MINE")/diagram" "$(dirname "$MINE")/trailer" "$(dirname "$MINE")/worklog")
 
 # skipped <group/name>: true, and says so, when SKIP_SKILLS names the skill or one of its groups.
 skipped() {
