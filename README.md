@@ -104,7 +104,7 @@ Plugins are installed by hand: `claude plugin install frontend-design@claude-plu
 
 Machines can differ. Set `HARNESS_PROFILE` in the shell file of that machine only, such as `~/.zshrc.local`, and `update.sh` puts that file on top of [`claude/settings.json`](claude/settings.json):
 
-- `export HARNESS_PROFILE=work`: [`work.json`](claude/profiles/work.json) saves tokens. It compacts the context at 300,000 tokens.
+- `export HARNESS_PROFILE=work`: [`work.json`](claude/profiles/work.json) saves tokens. It compacts the context at 350,000 tokens.
 - `export HARNESS_PROFILE=home`: [`home.json`](claude/profiles/home.json) puts quality first. It runs Opus at high effort and leaves the compaction window at Claude Code's default. The entry names the Opus version, so change it when `opus` moves to a new one.
 
 Without the variable, the next run takes the profile out again.
