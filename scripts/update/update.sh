@@ -7,6 +7,7 @@ set -euo pipefail
 # - Only links into these repos are made, changed or removed; any other skill is left alone.
 # - SKIP_SKILLS names skills or groups this machine does not use ("dev slides"); they are
 #   not linked, and their old links are removed.
+# - HARNESS_PROFILE names the file in claude/profiles that this machine puts on top of the settings ("work", "home").
 
 MINE="$(cd "$(dirname "$0")/../.." && pwd)"
 DEST="$HOME/.claude/skills"
@@ -51,9 +52,14 @@ main() {
   for repo in "${REPOS[@]}"; do get "$repo"; done
 
   echo "== settings"
-  python3 "$MINE/scripts/update/build-settings.py" "$MINE/claude/settings.json" \
-    "$HOME/.claude/settings.json" "$HOME/.claude/.harness/settings.last.json" \
-    || echo "warn: settings.json not updated (see above)" >&2
+  local profile="${HARNESS_PROFILE:+$MINE/claude/profiles/$HARNESS_PROFILE.json}"
+  if [[ -n "$profile" && ! -f "$profile" ]]; then
+    echo "warn: settings.json not updated: no profile $profile (HARNESS_PROFILE)" >&2
+  else
+    python3 "$MINE/scripts/update/build-settings.py" "$MINE/claude/settings.json" \
+      "$HOME/.claude/settings.json" "$HOME/.claude/.harness/settings.last.json" ${profile:+"$profile"} \
+      || echo "warn: settings.json not updated (see above)" >&2
+  fi
 
   if [[ -L "$HOME/.claude/CLAUDE.md" || ! -e "$HOME/.claude/CLAUDE.md" ]] \
     || cmp -s "$HOME/.claude/CLAUDE.md" "$MINE/claude/CLAUDE.md"; then

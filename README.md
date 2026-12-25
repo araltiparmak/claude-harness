@@ -34,7 +34,7 @@ flowchart LR
 
 ## The setup
 
-[`claude/settings.json`](claude/settings.json): auto mode; Terraform and Terragrunt `apply`/`destroy`, secrets (not `.env.example`) and large generated files denied; Opus at its default effort, with Sonnet as the fallback. The `cc-status` hooks need iTerm2; with another terminal, delete those and keep the `SessionEnd` one that adds each session to the [worklog](https://github.com/araltiparmak/worklog) ledger.
+[`claude/settings.json`](claude/settings.json): auto mode; Terraform and Terragrunt `apply`/`destroy` (also through the `ta`, `tga` and `tg` aliases of [terminal-aliases](https://github.com/araltiparmak/terminal-aliases), which Claude's shell loads too), secrets (`.env` files but not `.env.example`, Terraform state, and the AWS, SSH, `gh` and npm logins) and large generated files denied; Opus at its default effort, with Sonnet as the fallback. The `cc-status` hooks need iTerm2; with another terminal, delete those and keep the `SessionEnd` one that adds each session to the [worklog](https://github.com/araltiparmak/worklog) ledger.
 
 ## Skills
 
@@ -45,7 +45,7 @@ Skills sit in group folders; `update.sh` links each one into `~/.claude/skills/`
 | Skill | What it does |
 |---|---|
 | [dev-log](skills/work/dev-log/SKILL.md) | Logs an important input (a decision, a requirement, an answer, a constraint, a link) to one file, `~/dev/docs/dev-log/general.md`, and reads it back |
-| [epic-coordinator](skills/work/epic-coordinator/SKILL.md) | Runs an epic that spans several repos, typed by name only, on Sonnet. `new` writes `epic.json` for an epic that `epic-page` created. A run checks every epic PR, passes blockers to the repo sessions, and writes the task status and the used price (from `worklog`) to the page. `start` and `stop` load a launchd job that checks every 30 minutes in working hours and calls the model only on a change. `cost` shows the cost table. |
+| [epic-coordinator](skills/work/epic-coordinator/SKILL.md) | Runs an epic that spans several repos, typed by name only, on Sonnet. `new` writes `epic.json` for an epic that `epic-page` created. `dispatch` starts a background session for each repo of the tasks you pick, at most three at once. A run checks every epic PR, passes blockers to the repo sessions, and writes the task status and the used price (from `worklog`) to the page. `start` and `stop` load a launchd job that checks every 30 minutes in working hours and calls the model only on a change. `cost` shows the cost table. |
 | [epic-page](skills/work/epic-page/SKILL.md) | The house style for epic and ticket Artifact pages: hero with epic key, driver and estimate, business value, big picture with a plain PM summary, scope with Later, tasks with acceptance criteria and a status any editor sets, dependencies, decisions, open questions with answer boxes, PRs and environments. Creates a new epic (folder, notes, page). A small edit, such as a status or an answer, skips the build rules in `build.md`; `check-page.py` checks the links, statuses and tasks before a publish. Team facts live in the epic notes (`epic.md`) outside the repo |
 
 ### Show
@@ -62,6 +62,7 @@ Skills sit in group folders; `update.sh` links each one into `~/.claude/skills/`
 |---|---|
 | [mobile-app](skills/dev/mobile-app/SKILL.md) | Recommends the default stack for a new Expo + React Native + TypeScript app, one decision at a time |
 | [react-app](skills/dev/react-app/SKILL.md) | Scaffolds a React + Vite + TS + Tailwind prototype via `cra`, ready for Vercel or Cloudflare (`pnpm ship` checks and deploys), and builds v1 (user-invoked: `/react-app`) |
+| [retro](skills/dev/retro/SKILL.md) | Looks back at a session or a PR, finds what went wrong, and names the cheapest check, rule or doc that would have caught it; changes nothing until you pick (user-invoked: `/retro`) |
 | [sonar](skills/dev/sonar/SKILL.md) | Reads a PR's SonarQube Cloud findings (issues and hotspots) from the web API, one line each, and fixes them |
 
 ### Worklog
@@ -101,7 +102,14 @@ npm i -g ccstatusline   # the status line command in claude/settings.json
 
 Plugins are installed by hand: `claude plugin install frontend-design@claude-plugins-official`, and a plugin only one project uses with `--scope project` from that project's folder. A plugin from another marketplace declares that marketplace in the project too, so it stays out of the global settings. For Cloudflare: `claude plugin marketplace add cloudflare/skills --scope project`, then `claude plugin install cloudflare@cloudflare --scope project`.
 
-To leave skills off a machine, set `SKIP_SKILLS` to group or skill names separated by spaces, for example `export SKIP_SKILLS="dev slides"` in `~/.zshrc`. `update.sh` then links none of them, removes their old links, and prints a `skipped` line for each.
+Machines can differ. Set `HARNESS_PROFILE` in the shell file of that machine only, such as `~/.zshrc.local`, and `update.sh` puts that file on top of [`claude/settings.json`](claude/settings.json):
+
+- `export HARNESS_PROFILE=work`: [`work.json`](claude/profiles/work.json) saves tokens. It compacts the context at 300,000 tokens.
+- `export HARNESS_PROFILE=home`: [`home.json`](claude/profiles/home.json) puts quality first. It runs Opus at high effort and leaves the compaction window at Claude Code's default. The entry names the Opus version, so change it when `opus` moves to a new one.
+
+Without the variable, the next run takes the profile out again.
+
+To leave skills off a machine, set `SKIP_SKILLS` to group or skill names separated by spaces, for example `export SKIP_SKILLS="dev slides"` in the same file. A `~/.zshrc` that comes from a dotfiles repo would set it on every machine. `update.sh` then links none of them, removes their old links, and prints a `skipped` line for each.
 
 [`scripts/ci-jobs/ci-jobs.py`](scripts/ci-jobs/ci-jobs.py) lists the CircleCI jobs of your open pull requests and approves the on-hold approval jobs that its config names, by the id that the list shows or at a prompt; `ci-jobs.py serve` opens the same list as a local dashboard with Approve buttons. Copy `ci-jobs.example.json` to `ci-jobs.json` in the same folder (git ignores it) and fill in the job names and, optionally, your Jira site. It needs `CIRCLECI_TOKEN` and a signed-in `gh`.
 

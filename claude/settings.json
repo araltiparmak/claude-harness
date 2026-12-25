@@ -1,5 +1,4 @@
 {
-  "autoCompactWindow": 250000,
   "cleanupPeriodDays": 90,
   "permissions": {
     "deny": [
@@ -15,6 +14,12 @@
       "Bash(terragrunt run-all destroy:*)",
       "Bash(terragrunt run --all apply:*)",
       "Bash(terragrunt run --all destroy:*)",
+      "Bash(ta:*)",
+      "Bash(tga:*)",
+      "Bash(tg apply:*)",
+      "Bash(tg destroy:*)",
+      "Bash(tg * apply*)",
+      "Bash(tg * destroy*)",
       "Read(//**/.env)",
       "Read(//**/.env.[0-9a-df-z]*)",
       "Read(//**/.env.e[0-9a-wyz]*)",
@@ -27,7 +32,13 @@
       "Read(./package-lock.json)",
       "Read(./pnpm-lock.yaml)",
       "Read(./yarn.lock)",
+      "Read(//**/*.tfstate)",
+      "Read(//**/*.tfstate.*)",
       "Read(~/.aws/credentials)",
+      "Read(~/.aws/sso/cache/**)",
+      "Read(~/.aws/cli/cache/**)",
+      "Read(~/.config/gh/**)",
+      "Read(~/.npmrc)",
       "Read(~/.ssh/**)"
     ],
     "defaultMode": "auto"

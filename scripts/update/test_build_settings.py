@@ -17,12 +17,15 @@ class BuildSettings(unittest.TestCase):
         self.dir = Path(tmp.name)
         self.target = self.dir / "settings.json"
 
-    def install(self, settings, repo="a", force=False):
-        """One run for a repo with these settings."""
+    def install(self, settings, repo="a", force=False, profile=None):
+        """One run for a repo with these settings, and the profile of this machine if it has one."""
         source = self.dir / f"{repo}.json"
         source.write_text(json.dumps(settings))
         env = {**os.environ, "HARNESS_FORCE": "1" if force else ""}
         args = [sys.executable, str(SCRIPT), source, self.target, self.dir / ".harness" / f"{repo}.last.json"]
+        if profile is not None:
+            args.append(self.dir / "profile.json")
+            args[-1].write_text(json.dumps(profile))
         return subprocess.run(args, capture_output=True, text=True, env=env)
 
     def live(self, data=None):
@@ -67,6 +70,15 @@ class BuildSettings(unittest.TestCase):
         self.live({"model": "sonnet", "modelSettings": {"m": {"effortLevel": "low"}}})
         self.assertEqual(self.install({"model": "opus"}).returncode, 0)
         self.assertEqual(self.live(), {"model": "opus", "modelSettings": {"m": {"effortLevel": "low"}}})
+
+    def test_a_profile_goes_on_top_and_leaves_when_the_machine_drops_it(self):
+        base = {"theme": "dark", "deny": ["x"]}
+        profile = {"theme": "light", "deny": ["y"], "modelSettings": {"m": {"effortLevel": "high"}}}
+        self.assertEqual(self.install(base, profile=profile).returncode, 0)
+        self.assertEqual(self.live(), {**profile, "deny": ["y", "x"]})
+        self.assertEqual(self.install(base, profile=profile).stdout, "settings.json is current\n")
+        self.assertEqual(self.install(base).returncode, 0)
+        self.assertEqual(self.live(), base)
 
     def test_harness_force_overwrites_and_backs_up_the_old_file(self):
         self.install({"theme": "dark"})

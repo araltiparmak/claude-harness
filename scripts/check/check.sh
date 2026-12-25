@@ -37,8 +37,30 @@ while IFS= read -r path; do
 done < <(grep -oE 'skills/[a-z0-9/-]+/SKILL\.md' README.md | sort -u)
 
 # Settings are valid JSON, and the public file carries no machine-specific paths.
-python3 -m json.tool claude/settings.json >/dev/null || problem "claude/settings.json is not valid JSON"
-if grep -q '/Users/' claude/settings.json; then problem "claude/settings.json contains a /Users/ path; use \$HOME"; fi
+for settings in claude/settings.json claude/profiles/*.json; do
+  python3 -m json.tool "$settings" >/dev/null || problem "$settings is not valid JSON"
+  if grep -q '/Users/' "$settings"; then problem "$settings contains a /Users/ path; use \$HOME"; fi
+done
+
+# terminal-aliases, when it is cloned beside this repo: the paths its aliases call exist here, and an alias
+# that runs apply or destroy is denied like the command itself, because Claude's shell loads the aliases.
+aliases="../terminal-aliases/aliases"
+if [[ -f "$aliases" ]]; then
+  while IFS= read -r path; do
+    [[ -e "$path" ]] || problem "terminal-aliases calls a missing file: $path"
+  done < <(sed -nE 's|^alias .*/claude-harness/([^" ]+).*|\1|p' "$aliases")
+  while IFS= read -r path; do
+    # A skill with its own repo is looked up in that clone, and skipped when it is not there.
+    own="../${path%%/*}"
+    if grep -qF "/${path%%/*}\"" scripts/update/update.sh && [[ ! -d "$own" ]]; then continue; fi
+    [[ -n "$(find skills "$own/skills" -path "*/$path" 2>/dev/null)" ]] || problem "terminal-aliases calls a missing skill file: $path"
+  done < <(sed -nE 's|^alias .*/\.claude/skills/([^" ]+).*|\1|p' "$aliases")
+  while IFS= read -r name; do
+    grep -qF "\"Bash($name:*)\"" claude/settings.json || problem "the alias $name runs apply or destroy, and claude/settings.json does not deny it"
+  done < <(sed -nE 's/^alias ([a-z]+)="(terraform|terragrunt) (apply|destroy).*/\1/p' "$aliases")
+else
+  echo "note: terminal-aliases is not beside this repo, its aliases are not checked"
+fi
 
 # Every shell script parses, and passes the linter where it is installed (it is in CI).
 # Keep this comment free of the linter's own name at the start: it reads such lines as directives.
