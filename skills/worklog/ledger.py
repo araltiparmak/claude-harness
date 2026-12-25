@@ -1,5 +1,5 @@
 """The ledger: one row per Claude Code session, read from its transcript and its subagents' transcripts, kept in
-<DEV_DIR>/worklog/sessions.jsonl so a session still counts after Claude Code deletes its transcript.
+<DEV_DIR>/worklog-data/sessions.jsonl so a session still counts after Claude Code deletes its transcript.
 
 A row: id, title, first prompt, cwd, branches, start and end, the ticket-shaped keys it names, whether it edited
 files or reviewed a pull request, cost and tokens per model, the share of the cost per repo, subagent cost, context

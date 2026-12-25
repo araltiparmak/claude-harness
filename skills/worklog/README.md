@@ -69,8 +69,8 @@ key you leave out keeps its default from `settings.json`:
 | `jira_url` | Your Jira Cloud site; ticket keys link to `<jira_url>/browse/<key>` |
 | `jira_email` | The email you log in to Jira with |
 | `jira_prefixes` | Every Jira project whose keys you use, such as `ABC` for `ABC-123`; support projects too |
-| `jira_label` | Only Jira tickets with this label are read; `""` reads every ticket. After you make it stricter, delete `jira.json` and `in_progress.json` in `<dev_dir>/worklog`, which keep what was read before |
-| `dev_dir` | The folder that holds your repos; the data goes to `<dev_dir>/worklog` |
+| `jira_label` | Only Jira tickets with this label are read; `""` reads every ticket. After you make it stricter, delete `jira.json` and `in_progress.json` in `<dev_dir>/worklog-data`, which keep what was read before |
+| `dev_dir` | The folder that holds your repos; the data goes to `<dev_dir>/worklog-data` |
 | `ignore_keys` | Keys that are never a ticket, such as the example keys in your skills and docs |
 | `exclude_repos` | Repos (folder or GitHub name) the report leaves out |
 | `tooling_repos` | Repos of your own tools, such as your Claude Code setup; their sessions with no ticket go to Tooling, not Other work, and the measures show their share of the cost |
@@ -171,7 +171,7 @@ prices to `models`.
 
 ## Data
 
-Everything stays in `<dev_dir>/worklog` on your computer: `sessions.jsonl` (one row per session, including the
+Everything stays in `<dev_dir>/worklog-data` on your computer: `sessions.jsonl` (one row per session, including the
 first 200 characters of your first prompt), `jira.json` (issue names), `commits.json` (the pull requests your
 commits belong to), `mapped.json` and `notes.json` (what Claude saved), `noted.json` (which titles Claude saw
 for a note), `in_progress.json` (the issues you had in progress on past days), `pulls.json` (the last pull requests

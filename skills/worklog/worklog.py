@@ -3,7 +3,7 @@
 and reviews, with time, cost and tips. Everything stays on this computer.
 
   worklog.py report [period]
-      Updates the ledger from the transcripts still on disk, writes <DEV_DIR>/worklog/report.html, opens it and
+      Updates the ledger from the transcripts still on disk, writes <DEV_DIR>/worklog-data/report.html, opens it and
       prints the headline. It never publishes the page: /worklog share has Claude publish it as an Artifact.
       period: empty for this month, week (Monday to today), last-month, or a first day YYYY-MM-DD.
   worklog.py prepare [period] [--all]          prints, as compact JSON, what /worklog needs: the sessions the
@@ -28,7 +28,7 @@ and reviews, with time, cost and tips. Everything stays on this computer.
   worklog.py record                            the SessionEnd hook: adds the session on stdin to the ledger
 
 Settings: ~/.config/worklog.json over the defaults in settings.json; models and prices: models.json; README.md
-describes both. Data: <DEV_DIR>/worklog; store.py lists its files.
+describes both. Data: <DEV_DIR>/worklog-data; store.py lists its files.
 
 This file holds the commands only. tickets.py sorts the sessions into tickets, habits.py gives the measures and
 tips, usage.py what the sessions used, page.py writes the HTML, ledger.py reads transcripts, github.py and jira.py
