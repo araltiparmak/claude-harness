@@ -101,7 +101,12 @@ npm i -g ccstatusline   # the status line command in claude/settings.json
 
 Plugins are installed by hand: `claude plugin install frontend-design@claude-plugins-official`, and a plugin only one project uses with `--scope project` from that project's folder. A plugin from another marketplace declares that marketplace in the project too, so it stays out of the global settings. For Cloudflare: `claude plugin marketplace add cloudflare/skills --scope project`, then `claude plugin install cloudflare@cloudflare --scope project`.
 
-Machines can differ. [`claude/settings.json`](claude/settings.json) is the token-lean default, for a work machine. For quality first, set `export HARNESS_PROFILE=home` in the shell file of that machine only, such as `~/.zshrc.local`: `update.sh` then puts [`claude/profiles/home.json`](claude/profiles/home.json) on top, which runs Opus at high effort and compacts at the window tuned for the model. The entry names the Opus version, so change it when `opus` moves to a new one. Without the variable, the next run takes the profile out again.
+Machines can differ. Set `HARNESS_PROFILE` in the shell file of that machine only, such as `~/.zshrc.local`, and `update.sh` puts that file on top of [`claude/settings.json`](claude/settings.json):
+
+- `export HARNESS_PROFILE=work`: [`work.json`](claude/profiles/work.json) saves tokens. It compacts the context at 300,000 tokens.
+- `export HARNESS_PROFILE=home`: [`home.json`](claude/profiles/home.json) puts quality first. It runs Opus at high effort and leaves the compaction window at Claude Code's default. The entry names the Opus version, so change it when `opus` moves to a new one.
+
+Without the variable, the next run takes the profile out again.
 
 To leave skills off a machine, set `SKIP_SKILLS` to group or skill names separated by spaces, for example `export SKIP_SKILLS="dev slides"` in the same file. A `~/.zshrc` that comes from a dotfiles repo would set it on every machine. `update.sh` then links none of them, removes their old links, and prints a `skipped` line for each.
 

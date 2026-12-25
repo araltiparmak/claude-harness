@@ -1,5 +1,4 @@
 {
-  "autoCompactWindow": 300000,
   "cleanupPeriodDays": 90,
   "permissions": {
     "deny": [

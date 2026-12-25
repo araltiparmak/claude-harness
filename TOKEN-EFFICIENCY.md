@@ -18,7 +18,7 @@ Less is more: a requirement you drop or a line you delete costs nothing now and 
 
 - **Install with the native installer, and turn off the built-in plugins each update adds** (medium): `curl -fsSL https://claude.ai/install.sh | bash` updates itself (`claude doctor` shows `Auto-updates: enabled`). Homebrew and WinGet do not by default, and npm only if its global folder is writable. After an update, run `/plugin disable <name>@builtin` for what you do not use in the Built-in tab of `/plugin`, such as `cc-plugin-easel` (draws charts) or `cc-plugin-plugin-authoring` (writes mods).
 - **Keep every repo under one folder, such as `~/dev`, and open new terminals there** (low, optional): Claude finds a project by name with one `ls ~/dev`.
-- **Lower the auto-compact window** (medium, optional): later turns cost less, but the summary loses some detail. Set `"autoCompactWindow": 300000` in `~/.claude/settings.json`; the default is about 400,000 on current models. Leave auto-compact itself on, which is the default.
+- **Lower the auto-compact window** (medium, optional): later turns cost less, but the summary loses some detail. Set `"autoCompactWindow": 300000` in `~/.claude/settings.json` (in claude-harness, `HARNESS_PROFILE=work` sets it); the default is about 400,000 on current models. Leave auto-compact itself on, which is the default.
 
 ## CLAUDE.md files
 

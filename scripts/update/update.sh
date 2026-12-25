@@ -7,7 +7,7 @@ set -euo pipefail
 # - Only links into these repos are made, changed or removed; any other skill is left alone.
 # - SKIP_SKILLS names skills or groups this machine does not use ("dev slides"); they are
 #   not linked, and their old links are removed.
-# - HARNESS_PROFILE names the file in claude/profiles that this machine puts on top of the settings ("home").
+# - HARNESS_PROFILE names the file in claude/profiles that this machine puts on top of the settings ("work", "home").
 
 MINE="$(cd "$(dirname "$0")/../.." && pwd)"
 DEST="$HOME/.claude/skills"
