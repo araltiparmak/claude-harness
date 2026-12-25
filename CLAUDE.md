@@ -18,9 +18,13 @@ Related skills share a group folder, such as `show/` or `dev/`. A folder with a 
 
 `SKILL.md` frontmatter needs `name` (matches the folder, kebab-case) and `description`. Write the description as the trigger: what the skill does, then the phrases or situations that should fire it, one phrase per distinct case. Keep it valid YAML: no colon followed by a space, and no ` #`. Add `disable-model-invocation: true` for a skill that should run only when typed by name. Leave `allowed-tools` out: the setup runs in auto mode, where it would only skip the classifier. Leave `model` unset so the skill runs on the session's model, unless the skill does only mechanical work, like `epic-coordinator` (`model: sonnet`).
 
-## Used from other repos
+## Used with other repos
 
-- `terminal-aliases` calls `scripts/update/update.sh`, `skills/worklog/worklog.py` and `skills/dev/react-app/cra.sh` by path. When you move or remove one, change its alias in the same go: nothing else reports the broken path.
+Every change here has to work with these repos. Read the ones it touches before you finish.
+
+- `terminal-aliases` calls `scripts/update/update.sh`, `skills/worklog/worklog.py` and `skills/dev/react-app/cra.sh` by path. When you move or remove one, change its alias in the same go: `check.sh` reports a broken path when that repo is cloned beside this one. Claude's shell loads the aliases, so a deny rule for a command also needs one for each alias of it (`ta`, `tga`, `tg`).
+- `dotfiles` links `~/.zshrc` from its repo, so that file is the same on every machine. What differs between machines, such as `HARNESS_PROFILE` or `SKIP_SKILLS`, goes in `~/.zshrc.local`.
+- `private-skills` calls `scripts/update/build-settings.py` with three arguments and puts its own entries in the same `~/.claude/settings.json`. Keep both working, and keep skill names different from the ones there.
 - `skills/worklog/` is also published as its own repo, `worklog`, with the same files. Make a change in both.
 
 ## Settings
