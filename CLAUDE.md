@@ -27,6 +27,8 @@ Related skills share a group folder, such as `show/` or `dev/`. A folder with a 
 
 Change settings in `claude/settings.json`, then run `scripts/update/update.sh`. It puts this repo's entries into `~/.claude/settings.json` and leaves every other entry there alone, so another repo can install its own with the same `build-settings.py`. When one of this repo's entries was changed in the live file, the script names it and writes nothing: move the change into the repo, then re-run. `model`, `effortLevel` and `modelSettings` never stop it; the repo's values come back on each run. Write paths as `$HOME/...`, never `/Users/...`.
 
+What only some machines need goes in `claude/profiles/<name>.json`, which `update.sh` puts on top when `HARNESS_PROFILE` names it.
+
 Global instructions live in `claude/CLAUDE.md`; `~/.claude/CLAUDE.md` is a link to it, so an edit to either one changes the repo file.
 
 ## Before finishing a change

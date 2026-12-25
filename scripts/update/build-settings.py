@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Put the settings of one repo into ~/.claude/settings.json, and leave every other entry there alone.
 
-    build-settings.py SETTINGS TARGET STATE
+    build-settings.py SETTINGS TARGET STATE [PROFILE]
 
 Objects merge key by key, lists gain the repo's items, and any other value is replaced. STATE keeps a
-copy of what the last run installed, so an entry that has left SETTINGS since is taken out of TARGET.
+copy of what the last run installed, so an entry that has left SETTINGS since is taken out of TARGET. PROFILE is a settings file for one kind of machine, put on top of
+SETTINGS first; the two then count as one.
 
 When something else changed one of the repo's own entries in TARGET (/config, a hand edit), the script
 names it and stops, so the change can be moved into the repo instead of being overwritten. Set
@@ -88,10 +89,12 @@ def key_changes(live, last, new, path):
 
 
 def main():
-    if len(sys.argv) != 4:
-        sys.exit("usage: build-settings.py SETTINGS TARGET STATE (after an update of this script: run update.sh again)")
-    source, target, state = sys.argv[1:]
+    if len(sys.argv) not in (4, 5):
+        sys.exit("usage: build-settings.py SETTINGS TARGET STATE [PROFILE] (after an update of this script: run update.sh again)")
+    source, target, state = sys.argv[1:4]
     new, live, last = load(source), load(target), load(state)
+    if len(sys.argv) == 5:
+        new = install(new, {}, load(sys.argv[4]))
 
     found = list(changes(live, last, new)) if live else []
     if found and os.environ.get("HARNESS_FORCE") != "1":

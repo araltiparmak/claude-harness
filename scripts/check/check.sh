@@ -37,8 +37,10 @@ while IFS= read -r path; do
 done < <(grep -oE 'skills/[a-z0-9/-]+/SKILL\.md' README.md | sort -u)
 
 # Settings are valid JSON, and the public file carries no machine-specific paths.
-python3 -m json.tool claude/settings.json >/dev/null || problem "claude/settings.json is not valid JSON"
-if grep -q '/Users/' claude/settings.json; then problem "claude/settings.json contains a /Users/ path; use \$HOME"; fi
+for settings in claude/settings.json claude/profiles/*.json; do
+  python3 -m json.tool "$settings" >/dev/null || problem "$settings is not valid JSON"
+  if grep -q '/Users/' "$settings"; then problem "$settings contains a /Users/ path; use \$HOME"; fi
+done
 
 # Every shell script parses, and passes the linter where it is installed (it is in CI).
 # Keep this comment free of the linter's own name at the start: it reads such lines as directives.
