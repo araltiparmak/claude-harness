@@ -18,6 +18,11 @@ Related skills share a group folder, such as `show/` or `dev/`. A folder with a 
 
 `SKILL.md` frontmatter needs `name` (matches the folder, kebab-case) and `description`. Write the description as the trigger: what the skill does, then the phrases or situations that should fire it, one phrase per distinct case. Keep it valid YAML: no colon followed by a space, and no ` #`. Add `disable-model-invocation: true` for a skill that should run only when typed by name. Leave `allowed-tools` out: the setup runs in auto mode, where it would only skip the classifier. Leave `model` unset so the skill runs on the session's model, unless the skill does only mechanical work, like `epic-coordinator` (`model: sonnet`).
 
+## Used from other repos
+
+- `terminal-aliases` calls `scripts/update/update.sh`, `skills/worklog/worklog.py` and `skills/dev/react-app/cra.sh` by path. When you move or remove one, change its alias in the same go: nothing else reports the broken path.
+- `skills/worklog/` is also published as its own repo, `worklog`, with the same files. Make a change in both.
+
 ## Settings
 
 Change settings in `claude/settings.json`, then run `scripts/update/update.sh`. It puts this repo's entries into `~/.claude/settings.json` and leaves every other entry there alone, so another repo can install its own with the same `build-settings.py`. When one of this repo's entries was changed in the live file, the script names it and writes nothing: move the change into the repo, then re-run. `model`, `effortLevel` and `modelSettings` never stop it; the repo's values come back on each run. Write paths as `$HOME/...`, never `/Users/...`.
