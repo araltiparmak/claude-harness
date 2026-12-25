@@ -21,7 +21,7 @@ Call the artifacts `guide` tool (topic `pages`) before the first publish of a se
   1. Get the epic name in kebab case, the Jira key and the driver. Ask the user for what you do not know.
   2. Make the epic folder, and `epic.md` in it from the template.
   3. Build the page. Write its slug and version in `epic.md`.
-  4. Tell the user to run `/epic-coordinator <epic> new`, which adds the PR checks and the price on the page.
+  4. Tell the user to run `/epic <epic> new`, which adds the PR checks and the price on the page.
 
 ## Small edits
 
