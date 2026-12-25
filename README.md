@@ -34,7 +34,7 @@ flowchart LR
 
 ## The setup
 
-[`claude/settings.json`](claude/settings.json): auto mode; Terraform and Terragrunt `apply`/`destroy`, secrets (not `.env.example`) and large generated files denied; Opus at its default effort, with Sonnet as the fallback. The `cc-status` hooks need iTerm2; with another terminal, delete those and keep the `SessionEnd` one that adds each session to the [worklog](skills/worklog/README.md) ledger.
+[`claude/settings.json`](claude/settings.json): auto mode; Terraform and Terragrunt `apply`/`destroy`, secrets (`.env` files but not `.env.example`, Terraform state, and the AWS, SSH, `gh` and npm logins) and large generated files denied; Opus at its default effort, with Sonnet as the fallback. The `cc-status` hooks need iTerm2; with another terminal, delete those and keep the `SessionEnd` one that adds each session to the [worklog](skills/worklog/README.md) ledger.
 
 ## Skills
 

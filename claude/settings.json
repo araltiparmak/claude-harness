@@ -1,5 +1,5 @@
 {
-  "autoCompactWindow": 250000,
+  "autoCompactWindow": 300000,
   "cleanupPeriodDays": 90,
   "permissions": {
     "deny": [
@@ -27,7 +27,13 @@
       "Read(./package-lock.json)",
       "Read(./pnpm-lock.yaml)",
       "Read(./yarn.lock)",
+      "Read(//**/*.tfstate)",
+      "Read(//**/*.tfstate.*)",
       "Read(~/.aws/credentials)",
+      "Read(~/.aws/sso/cache/**)",
+      "Read(~/.aws/cli/cache/**)",
+      "Read(~/.config/gh/**)",
+      "Read(~/.npmrc)",
       "Read(~/.ssh/**)"
     ],
     "defaultMode": "auto"
