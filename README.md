@@ -62,6 +62,7 @@ Skills sit in group folders; `update.sh` links each one into `~/.claude/skills/`
 |---|---|
 | [mobile-app](skills/dev/mobile-app/SKILL.md) | Recommends the default stack for a new Expo + React Native + TypeScript app, one decision at a time |
 | [react-app](skills/dev/react-app/SKILL.md) | Scaffolds a React + Vite + TS + Tailwind prototype via `cra`, ready for Vercel or Cloudflare (`pnpm ship` checks and deploys), and builds v1 (user-invoked: `/react-app`) |
+| [retro](skills/dev/retro/SKILL.md) | Looks back at a session or a PR, finds what went wrong, and names the cheapest check, rule or doc that would have caught it; changes nothing until you pick (user-invoked: `/retro`) |
 | [sonar](skills/dev/sonar/SKILL.md) | Reads a PR's SonarQube Cloud findings (issues and hotspots) from the web API, one line each, and fixes them |
 
 ### Worklog
