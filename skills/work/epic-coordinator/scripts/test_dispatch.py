@@ -99,6 +99,10 @@ class Dispatch(unittest.TestCase):
             self.run_it("7")
         self.assertFalse((self.home / "calls").exists())
 
+    def test_a_name_that_is_a_path_is_refused(self):
+        with self.assertRaisesRegex(SystemExit, "Not an epic name"):
+            dispatch.main(["../shop", "1"])
+
 
 if __name__ == "__main__":
     unittest.main()

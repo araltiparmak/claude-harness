@@ -22,6 +22,7 @@ from epic import EPICS, config
 
 DEV = Path.home() / "dev"
 PARALLEL = 3
+EPIC = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")  # kebab case: never an option of claude or a path
 PROMPT = """Do task {task} ({title}) of the epic {epic}, only its part in this repo.
 
 1. Read {notes} first, above all its section "Before you code a task", and task {task} on the epic page it names.
@@ -74,23 +75,27 @@ def listing(cfg, epic, running):
             print(f"  {repo}: {running.get(session_name(epic, task, repo)) or 'no session'}")
 
 
+def why_not(cfg, epic, task, repo, count, dry):
+    """Starts the session of one repo. None when it started, or would in a dry run, else why not."""
+    limit = cfg.get("parallel", PARALLEL)
+    if count >= limit:
+        return f"{count} sessions are open, and the limit is {limit}"
+    return None if dry else start(session_name(epic, task, repo), DEV / repo, prompt(cfg, epic, task))
+
+
 def dispatch(cfg, epic, tasks, running, dry):
     """Starts the sessions, one line each. True when none failed or was held back."""
-    count, limit, fine = sum(map(is_open, running.values())), cfg.get("parallel", PARALLEL), True
-    for task in tasks:
-        for repo in cfg["tasks"][task]["repos"]:
-            name = session_name(epic, task, repo)
-            if is_open(running.get(name)):
-                print(f"OPEN {name} ({running[name]})")
-                continue
-            if count >= limit:
-                problem = f"{count} sessions are open, and the limit is {limit}"
-            else:
-                problem = None if dry else start(name, DEV / repo, prompt(cfg, epic, task))
-            if problem:
-                print(f"NOT STARTED {name}: {problem}")
-                fine = False
-                continue
+    count, fine = sum(map(is_open, running.values())), True
+    for task, repo in [(task, repo) for task in tasks for repo in cfg["tasks"][task]["repos"]]:
+        name = session_name(epic, task, repo)
+        if is_open(running.get(name)):
+            print(f"OPEN {name} ({running[name]})")
+            continue
+        problem = why_not(cfg, epic, task, repo, count, dry)
+        if problem:
+            print(f"NOT STARTED {name}: {problem}")
+            fine = False
+        else:
             count += 1
             print(f"{'WOULD START' if dry else 'STARTED'} {name}")
     return fine
@@ -100,7 +105,10 @@ def main(argv):
     names = [arg for arg in argv if not arg.startswith("-")]
     if not names or set(argv) - set(names) - {"--dry-run"}:
         sys.exit(__doc__)
-    epic, tasks = names[0], list(dict.fromkeys(names[1:]))
+    match = EPIC.fullmatch(names[0])
+    if not match:
+        sys.exit(f"Not an epic name in kebab case: {names[0]}")
+    epic, tasks = match.group(), list(dict.fromkeys(names[1:]))
     cfg = config(epic)
     unknown = [task for task in tasks if task not in cfg["tasks"]]
     if unknown:
