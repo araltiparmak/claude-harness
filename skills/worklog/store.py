@@ -1,4 +1,4 @@
-"""The data files in <DEV_DIR>/worklog that the commands save and read, other than the ledger (ledger.py) and
+"""The data files in <DEV_DIR>/worklog-data that the commands save and read, other than the ledger (ledger.py) and
 commits.json (github.py). Other modules use them as store.NAME, so a test can move them all with one patch."""
 import json
 

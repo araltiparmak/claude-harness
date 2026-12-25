@@ -7,4 +7,4 @@ FILE = Path.home() / ".config" / "worklog.json"  # your settings
 settings = {**json.loads((Path(__file__).resolve().parent / "settings.json").read_text()),
             **(json.loads(FILE.read_text()) if FILE.exists() else {})}
 DEV = Path(settings["dev_dir"]).expanduser()  # the folder that holds the repos
-DATA = DEV / "worklog"  # the ledger, the Jira cache, the saved mappings and notes, the pages
+DATA = DEV / "worklog-data"  # the ledger, the Jira cache, the saved mappings and notes, the pages
