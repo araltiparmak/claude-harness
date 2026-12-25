@@ -12,6 +12,7 @@ command -v launchctl >/dev/null || { echo "No launchctl on this machine."; exit 
 epics="${EPICS_DIR:-$HOME/dev/docs/epics}"
 folder="$epics/$epic"
 [[ -f "$folder/epic.json" ]] || { echo "No epic.json in $folder."; exit 1; }
+# The old name of the skill stays here, so that stop still finds a job started before the rename.
 label="com.user.epic-coordinator.$epic"
 plist="$folder/com.user.epic-coordinator.plist"
 domain="gui/$(id -u)"

@@ -38,9 +38,10 @@ def prompt_text(d):
 
 def coordinates(prompt, epic):
     """Whether a prompt runs the coordinator of this epic: the command, the prompt of a session job, or the one that
-    tick.sh sent before it used the command."""
-    names_epic = re.search(rf"(<command-args>|check\.py |/epic-coordinator ){re.escape(epic)}(?![\w-])", prompt)
-    return bool(names_epic) and ("<command-name>/epic-coordinator</command-name>" in prompt
+    tick.sh sent before it used the command. Sessions from when the skill was called epic-coordinator
+    count too."""
+    names_epic = re.search(rf"(<command-args>|check\.py |/epic(?:-coordinator)? ){re.escape(epic)}(?![\w-])", prompt)
+    return bool(names_epic) and (re.search(r"<command-name>/epic(-coordinator)?</command-name>", prompt) is not None
                                  or prompt.startswith(("Run python3 ", "check.py already ran for this tick.")))
 
 

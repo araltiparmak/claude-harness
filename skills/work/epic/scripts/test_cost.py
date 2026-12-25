@@ -9,10 +9,10 @@ from unittest import mock
 import cost
 
 CONFIG = {"tickets": ["ABC-1"], "since": "2026-12-01", "estimate": [40, 60], "extra_sessions": ["listed"]}
-COMMAND = ("<command-message>epic-coordinator</command-message>\n<command-name>/epic-coordinator</command-name>\n"
+COMMAND = ("<command-message>epic</command-message>\n<command-name>/epic</command-name>\n"
            "<command-args>{}</command-args>")
-SESSION_JOB = ("Run python3 ~/.claude/skills/epic-coordinator/scripts/check.py {0} --cron. "
-               "Otherwise run /epic-coordinator {0}.")
+SESSION_JOB = ("Run python3 ~/.claude/skills/epic/scripts/check.py {0} --cron. "
+               "Otherwise run /epic {0}.")
 OLD_TICK = ("check.py already ran for this tick. Do not run it again. Its output is below.\n"
             "Run the steps of /epic-coordinator {} from step 2 on, with this output.\n\nUSAGE due")
 
@@ -53,12 +53,14 @@ class Cost(unittest.TestCase):
 
     def test_every_way_to_run_the_coordinator_counts(self):
         prompts = [COMMAND.format("demo"), COMMAND.format("demo start"), SESSION_JOB.format("demo"),
-                   OLD_TICK.format("demo"), COMMAND.format("demo\n\nThe scheduled check already ran for this tick"),
+                   OLD_TICK.format("demo"), COMMAND.replace("/epic<", "/epic-coordinator<").format("demo"),
+                   SESSION_JOB.replace("/epic", "/epic-coordinator").format("demo"),
+                   COMMAND.format("demo\n\nThe scheduled check already ran for this tick"),
                    [{"type": "image"}, {"type": "text", "text": COMMAND.format("demo")}]]
         for i, prompt in enumerate(prompts):
             self.session(f"s{i}", self.prompt(prompt), self.reply(1), self.line("user", [{"type": "tool_result"}]),
                          self.reply(2), self.prompt("Now something else"), self.reply(9))
-        self.assertEqual(self.cost(), {"work": (0, 0), "coordinator": (18, 6)})
+        self.assertEqual(self.cost(), {"work": (0, 0), "coordinator": (24, 8)})
 
     def test_work_counts_by_branch_skill_or_listed_session(self):
         self.session("branch", self.prompt("Go"), self.reply(1, gitBranch="feat/abc-1-export"),

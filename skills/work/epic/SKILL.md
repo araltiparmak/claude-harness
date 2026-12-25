@@ -1,6 +1,6 @@
 ---
-name: epic-coordinator
-description: Coordinate an epic that spans several repos. It starts a background session for each task that the user picks. A script checks every epic PR and prints only the changes; the coordinator passes blockers to the repo sessions, updates the epic page, and keeps the epic's Claude Code usage next to its estimate. Run as `/epic-coordinator <epic> new` after the epic page exists (it writes epic.json and runs the first check), `/epic-coordinator <epic> dispatch <task>...` to start the sessions of those tasks, `/epic-coordinator <epic>` for the full status at any time, `/epic-coordinator <epic> start` to check every 30 minutes in the working hours, `/epic-coordinator <epic> stop`, or `/epic-coordinator <epic> cost` for the cost table.
+name: epic
+description: Coordinate an epic that spans several repos. It starts a background session for each task that the user picks. A script checks every epic PR and prints only the changes; the coordinator passes blockers to the repo sessions, updates the epic page, and keeps the epic's Claude Code usage next to its estimate. Run as `/epic <epic> new` after the epic page exists (it writes epic.json and runs the first check), `/epic <epic> dispatch <task>...` to start the sessions of those tasks, `/epic <epic>` for the full status at any time, `/epic <epic> start` to check every 30 minutes in the working hours, `/epic <epic> stop`, or `/epic <epic> cost` for the cost table.
 disable-model-invocation: true
 model: sonnet
 ---
@@ -48,7 +48,7 @@ The epic's folder holds `epic.md` (the notes, from the `epic-page` skill) and `e
 2. Tell the user to read `tick.log` in the epic's folder after the first tick with a change. If the run stopped on a permission, the user allows that tool for the run.
 3. Only if the script exits 3 (no launchd), use a session job. Read `hours` from `epic.json`, for example `[10, 16]`. Run `CronList`, and stop if a job for this epic exists. Create the job with `CronCreate`, `recurring: true`:
    - cron: `7,37 <first hour>-<last hour minus 1> * * 1-5`, for example `7,37 10-15 * * 1-5`.
-   - prompt: `Run python3 ~/.claude/skills/epic-coordinator/scripts/check.py <epic> --cron. If it prints only 'No change since' or 'Outside working hours.', stop. Otherwise run /epic-coordinator <epic>.`
+   - prompt: `Run python3 ~/.claude/skills/epic/scripts/check.py <epic> --cron. If it prints only 'No change since' or 'Outside working hours.', stop. Otherwise run /epic <epic>.`
 
    Tell the user that each tick of a session job reads the whole session context, and that the job ends after 30 days or when the session closes.
 
@@ -58,7 +58,7 @@ The epic's folder holds `epic.md` (the notes, from the `epic-page` skill) and `e
 1. If `epic.json` exists, report it and stop.
 2. Read `epic.md` for the Jira key, the tasks, their repos and the Artifact slug. Ask the user for the GitHub owner and the estimate if the notes do not give them.
 3. Write `epic.json` in the shape below.
-4. Add this line to the "The page" section of `epic.md`: "Price: the `epic-coordinator` skill writes the used price to `usage/current`."
+4. Add this line to the "The page" section of `epic.md`: "Price: the `epic` skill writes the used price to `usage/current`."
 5. Run the steps once. The first check reports every PR and writes `state.json`.
 6. Tell the user that step 4 writes the used price on each day with a check, by hand or after `start`. Until the first one the page shows "not measured yet". To write the price at any other time, do step 4.
 

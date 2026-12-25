@@ -22,7 +22,7 @@ class Scheduled(unittest.TestCase):
                                                            "hours": [0, 24]}))
         skills = self.home / ".claude" / "skills"
         skills.mkdir(parents=True)
-        (skills / "epic-coordinator").symlink_to(SCRIPTS.parent)
+        (skills / "epic").symlink_to(SCRIPTS.parent)
         self.command("gh", "echo me")
         self.command("claude", 'pwd > "$HOME/session"; printf "%s\\n" "$@" >> "$HOME/session"; echo Reported.')
 
@@ -48,7 +48,7 @@ class Scheduled(unittest.TestCase):
         code, told, log = self.tick()
         self.assertEqual(code, 0)
         self.assertTrue(told.startswith(f"{self.folder}\n-p\n"), told)  # it starts in the epic's folder
-        self.assertIn("\n/epic-coordinator demo\n", told)
+        self.assertIn("\n/epic demo\n", told)
         self.assertTrue(told.endswith("\n\nUSAGE due\n"), told)
         self.assertTrue(log.endswith(" ===\nUSAGE due\nReported.\n"), log)
         (self.home / "session").unlink()
