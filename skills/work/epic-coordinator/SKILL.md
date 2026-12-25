@@ -1,13 +1,13 @@
 ---
 name: epic-coordinator
-description: Coordinate an epic that spans several repos. A script checks every epic PR and prints only the changes; the coordinator passes blockers to the repo sessions, updates the epic page, and keeps the epic's Claude Code usage next to its estimate. Run as `/epic-coordinator <epic> new` after the epic page exists (it writes epic.json and runs the first check), `/epic-coordinator <epic>` for the full status at any time, `/epic-coordinator <epic> start` to check every 30 minutes in the working hours, `/epic-coordinator <epic> stop`, or `/epic-coordinator <epic> cost` for the cost table.
+description: Coordinate an epic that spans several repos. It starts a background session for each task that the user picks. A script checks every epic PR and prints only the changes; the coordinator passes blockers to the repo sessions, updates the epic page, and keeps the epic's Claude Code usage next to its estimate. Run as `/epic-coordinator <epic> new` after the epic page exists (it writes epic.json and runs the first check), `/epic-coordinator <epic> dispatch <task>...` to start the sessions of those tasks, `/epic-coordinator <epic>` for the full status at any time, `/epic-coordinator <epic> start` to check every 30 minutes in the working hours, `/epic-coordinator <epic> stop`, or `/epic-coordinator <epic> cost` for the cost table.
 disable-model-invocation: true
 model: sonnet
 ---
 
 # Epic coordinator
 
-The first argument is the epic, a kebab-case name such as `new-checkout`. It is also the name of the epic's folder in `$EPICS_DIR` (default `~/dev/docs/epics`). A second argument `new`, `start`, `stop` or `cost` selects a mode below. Without one, run the steps.
+The first argument is the epic, a kebab-case name such as `new-checkout`. It is also the name of the epic's folder in `$EPICS_DIR` (default `~/dev/docs/epics`). A second argument `new`, `dispatch`, `start`, `stop` or `cost` selects a mode below. Without one, run the steps.
 
 The coordinator reads, reports and passes on facts. It writes only `state.json`, through the scripts, and the `status` and `usage` documents of the epic page. Code, commits, pushes, merges and replies on PRs belong to the repo sessions and the user.
 
@@ -20,7 +20,7 @@ The epic's folder holds `epic.md` (the notes, from the `epic-page` skill) and `e
 2. **Pass on the blockers.** For each `BLOCKER` line, run `python3 scripts/pr-status.py <repo> <number> --owner <owner>` with the owner from `epic.json`. Then run `ListAgents`, and use `SendMessage` to send the repo's session one message with facts only: the PR link, the blocker and the short cause. Pick the session in this order:
    1. A session whose name carries the repo name and the PR number, for example `service-pr2-steward`.
    2. A session whose name carries the repo name and `steward`.
-   3. The only session whose name carries the repo name.
+   3. The only session whose name carries the repo name, such as the one that `dispatch` named `<epic>-task-2-service`.
 
    If none matches, or several match the same rule, put the blocker in the report.
 
@@ -34,6 +34,12 @@ The epic's folder holds `epic.md` (the notes, from the `epic-page` skill) and `e
 5. **Report**, one line each, grouped by task: the `NEW`, `CHANGE`, `SOLVED` and `NUDGE` lines, and the blockers that you could not pass on. After a manual run, add the `Status:` block of `check.py` as it is.
 
 ## Modes
+
+**`dispatch`:** the task numbers follow, such as `dispatch 2 3`.
+1. Without a number, run `python3 scripts/dispatch.py <epic>`, show the tasks and their sessions, ask which to start, and stop. Never pick a task yourself.
+2. Otherwise run `python3 scripts/dispatch.py <epic> <task>...`. It starts one background session for each repo of the task and holds back what is above the limit of open sessions.
+3. Report its lines. For `Workspace not trusted`, the user runs `claude` once in that repo and accepts the prompt. Tell the user that `claude agents` shows the sessions and the ones that wait for an answer.
+4. Stop there. Do not wait for the sessions or read their output: the check finds their PRs, by the ticket key.
 
 **`cost`:** run `python3 scripts/cost.py <epic>` and show its table. Do nothing else.
 
@@ -68,10 +74,12 @@ The epic's folder holds `epic.md` (the notes, from the `epic-page` skill) and `e
   "artifact": "<slug>",
   "estimate": [<low>, <high>],
   "tasks": { "1": { "name": "<task>", "repos": ["<repo>"] } },
+  "parallel": 3,
   "extra_sessions": []
 }
 ```
 
 - `estimate` is the cost range in dollars, not a date. Give no estimate of the time to production.
 - `tasks`: the check works out a task's status from the PRs in its repos. In a repo that two tasks share, nothing tells whose PR is whose. The check then prints `NUDGE task-N status-by-hand` in place of a status, and the user sets it on the page.
+- `parallel`: how many sessions of the epic `dispatch` keeps open at once, 3 if left out. Every open session uses tokens, and its PR needs a review.
 - `extra_sessions`: the IDs of sessions that `cost.py` misses, on request. Their replies then count for the epic.
