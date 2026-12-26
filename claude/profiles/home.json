@@ -1,4 +1,7 @@
 {
+  "env": {
+    "HARNESS_PROFILE": "home"
+  },
   "modelSettings": {
     "claude-opus-5-6": {
       "effortLevel": "high"
