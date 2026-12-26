@@ -34,7 +34,7 @@ flowchart LR
 
 ## The setup
 
-[`claude/settings.json`](claude/settings.json): auto mode; Terraform and Terragrunt `apply`/`destroy` (also through the `ta`, `tga` and `tg` aliases of [terminal-aliases](https://github.com/araltiparmak/terminal-aliases), which Claude's shell loads too), secrets (`.env` files but not `.env.example`, Terraform state, and the AWS, SSH, `gh` and npm logins) and large generated files denied; Opus at its default effort, with Sonnet as the fallback. The `cc-status` hooks need iTerm2; with another terminal, delete those and keep the `SessionEnd` one that adds each session to the [worklog](https://github.com/araltiparmak/worklog) ledger.
+[`claude/settings.json`](claude/settings.json): auto mode; Terraform and Terragrunt `apply`/`destroy` (also through the `ta`, `tga` and `tg` aliases of [terminal-aliases](https://github.com/araltiparmak/terminal-aliases), which Claude's shell loads too), secrets (`.env` files but not `.env.example`, Terraform state, and the AWS, SSH, `gh`, npm and pnpm logins) and large generated files denied; Opus at its default effort, with Sonnet as the fallback. The `cc-status` hooks need iTerm2; with another terminal, delete those and keep the `SessionEnd` one that adds each session to the [worklog](https://github.com/araltiparmak/worklog) ledger.
 
 ## Skills
 
@@ -102,14 +102,14 @@ npm i -g ccstatusline   # the status line command in claude/settings.json
 
 Plugins are installed by hand: `claude plugin install frontend-design@claude-plugins-official`, and a plugin only one project uses with `--scope project` from that project's folder. A plugin from another marketplace declares that marketplace in the project too, so it stays out of the global settings. For Cloudflare: `claude plugin marketplace add cloudflare/skills --scope project`, then `claude plugin install cloudflare@cloudflare --scope project`.
 
-Machines can differ. Set `HARNESS_PROFILE` in the shell file of that machine only, such as `~/.zshrc.local`, and `update.sh` puts that file on top of [`claude/settings.json`](claude/settings.json):
+Machines can differ. The first run of `update.sh` in a terminal asks which profile the machine has, `home` or `work`, and saves the answer in `~/.claude/.harness/profile`. Later runs do not ask. To change it, name the other one: `update.sh home`. The profile's file goes on top of [`claude/settings.json`](claude/settings.json):
 
-- `export HARNESS_PROFILE=work`: [`work.json`](claude/profiles/work.json) saves tokens. It compacts the context at 350,000 tokens.
-- `export HARNESS_PROFILE=home`: [`home.json`](claude/profiles/home.json) puts quality first. It runs Opus at high effort and leaves the compaction window at Claude Code's default. The entry names the Opus version, so change it when `opus` moves to a new one.
+- `work`: [`work.json`](claude/profiles/work.json) saves tokens. It compacts the context at 350,000 tokens. The skills in [`work.skip-skills`](claude/profiles/work.skip-skills) are left out.
+- `home`: [`home.json`](claude/profiles/home.json) puts quality first. It runs Opus at high effort and leaves the compaction window at Claude Code's default. The entry names the Opus version, so change it when `opus` moves to a new one.
 
-Without the variable, the next run takes the profile out again.
+Each profile also sets `HARNESS_PROFILE` for Claude's sessions, and [`claude/CLAUDE.md`](claude/CLAUDE.md) reads it: a new project uses npm on `work` and pnpm elsewhere. In an existing repo, its lockfile or `packageManager` field decides.
 
-To leave skills off a machine, set `SKIP_SKILLS` to group or skill names separated by spaces, for example `export SKIP_SKILLS="dev slides"` in the same file. A `~/.zshrc` that comes from a dotfiles repo would set it on every machine. `update.sh` then links none of them, removes their old links, and prints a `skipped` line for each.
+To leave more skills off one machine, set `SKIP_SKILLS` to group or skill names separated by spaces, for example `export SKIP_SKILLS="dev slides"` in a shell file of that machine only, such as `~/.zshrc.local`. `update.sh` then links none of them, removes their old links, and prints a `skipped` line for each.
 
 [`scripts/ci-jobs/ci-jobs.py`](scripts/ci-jobs/ci-jobs.py) lists the CircleCI jobs of your open pull requests and approves the on-hold approval jobs that its config names, by the id that the list shows or at a prompt; `ci-jobs.py serve` opens the same list as a local dashboard with Approve buttons. Copy `ci-jobs.example.json` to `ci-jobs.json` in the same folder (git ignores it) and fill in the job names and, optionally, your Jira site. It needs `CIRCLECI_TOKEN` and a signed-in `gh`.
 

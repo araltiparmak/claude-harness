@@ -23,7 +23,7 @@ Related skills share a group folder, such as `show/` or `dev/`. A folder with a 
 Every change here has to work with these repos. Read the ones it touches before you finish.
 
 - `terminal-aliases` calls `scripts/update/update.sh`, `scripts/auto-review/auto-review.py` and `skills/dev/react-app/cra.sh` by path. When you move or remove one, change its alias in the same go: `check.sh` reports a broken path when that repo is cloned beside this one. Claude's shell loads the aliases, so a deny rule for a command also needs one for each alias of it (`ta`, `tga`, `tg`).
-- `dotfiles` links `~/.zshrc` from its repo, so that file is the same on every machine. What differs between machines, such as `HARNESS_PROFILE` or `SKIP_SKILLS`, goes in `~/.zshrc.local`.
+- `dotfiles` links `~/.zshrc` from its repo, so that file is the same on every machine. What differs between machines, such as `SKIP_SKILLS`, goes in `~/.zshrc.local`.
 - `private-skills` calls `scripts/update/build-settings.py` with three arguments and puts its own entries in the same `~/.claude/settings.json`. Keep both working, and keep skill names different from the ones there.
 - `epic` prices sessions with `ledger.py` of the `worklog` repo, which it finds at `~/.claude/skills/worklog`. CI clones that repo for the test.
 
@@ -31,7 +31,7 @@ Every change here has to work with these repos. Read the ones it touches before 
 
 Change settings in `claude/settings.json`, then run `scripts/update/update.sh`. It puts this repo's entries into `~/.claude/settings.json` and leaves every other entry there alone, so another repo can install its own with the same `build-settings.py`. When one of this repo's entries was changed in the live file, the script names it and writes nothing: move the change into the repo, then re-run. `model`, `effortLevel` and `modelSettings` never stop it; the repo's values come back on each run. Write paths as `$HOME/...`, never `/Users/...`.
 
-What only some machines need goes in `claude/profiles/<name>.json`, which `update.sh` puts on top when `HARNESS_PROFILE` names it.
+What only some machines need goes in `claude/profiles/<name>.json`, which `update.sh` puts on top when that is the profile of the machine. `update.sh` asks for the profile once and saves it in `~/.claude/.harness/profile`. Skills that a profile leaves out go in `claude/profiles/<name>.skip-skills`.
 
 Global instructions live in `claude/CLAUDE.md`; `~/.claude/CLAUDE.md` is a link to it, so an edit to either one changes the repo file.
 

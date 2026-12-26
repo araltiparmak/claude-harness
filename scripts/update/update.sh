@@ -5,20 +5,48 @@ set -euo pipefail
 # The README describes each part.
 # Rules the code below relies on:
 # - Only links into these repos are made, changed or removed; any other skill is left alone.
-# - SKIP_SKILLS names skills or groups this machine does not use ("dev slides"); they are
-#   not linked, and their old links are removed.
-# - HARNESS_PROFILE names the file in claude/profiles that this machine puts on top of the settings ("work", "home").
+# - The profile of this machine ("home", "work") is asked for once and saved in ~/.claude/.harness/profile.
+#   `update.sh work` changes it. claude/profiles/<profile>.json goes on top of the settings.
+# - claude/profiles/<profile>.skip-skills and SKIP_SKILLS name skills or groups this machine does not
+#   use ("dev slides"); they are not linked, and their old links are removed.
 
 MINE="$(cd "$(dirname "$0")/../.." && pwd)"
 DEST="$HOME/.claude/skills"
+PROFILES="$MINE/claude/profiles"
+SAVED="$HOME/.claude/.harness/profile"
 # A skill with a repo of its own is cloned beside this repo and linked from there.
 REPOS=("$MINE" "$(dirname "$MINE")/diagram" "$(dirname "$MINE")/trailer" "$(dirname "$MINE")/worklog")
 
-# skipped <group/name>: true, and says so, when SKIP_SKILLS names the skill or one of its groups.
+# choose_profile [name]: sets PROFILE from the argument, the saved answer, HARNESS_PROFILE or a question,
+# in that order, and saves it. PROFILE stays empty when there is nobody to ask.
+choose_profile() {
+  local file names="" answer="${1:-}"
+  PROFILE=""
+  for file in "$PROFILES"/*.json; do names+="${names:+/}$(basename "$file" .json)"; done
+  if [[ -n "$answer" ]]; then
+    [[ "/$names/" == *"/$answer/"* ]] || { echo "error: no profile '$answer'; choose one of: $names" >&2; exit 1; }
+  else
+    [[ -f "$SAVED" ]] && answer="$(cat "$SAVED")"
+    [[ -n "$answer" && "/$names/" == *"/$answer/"* ]] || answer="${HARNESS_PROFILE:-}"
+    while [[ -z "$answer" || "/$names/" != *"/$answer/"* ]]; do
+      if [[ ! -t 0 ]]; then
+        echo "warn: no profile chosen for this machine; run update.sh in a terminal, or name one: $names" >&2
+        return 0
+      fi
+      read -rp "Which profile is this machine? ($names) " answer || { echo; return 0; }
+    done
+  fi
+  PROFILE="$answer"
+  mkdir -p "$(dirname "$SAVED")"
+  echo "$PROFILE" > "$SAVED"
+  echo "== profile $PROFILE (change it with: update.sh <$names>)"
+}
+
+# skipped <group/name>: true, and says so, when SKIP names the skill or one of its groups.
 skipped() {
   local skill="$1" word
-  for word in ${SKIP_SKILLS:-}; do
-    [[ "/$skill/" == *"/$word/"* ]] && { echo "skipped $skill (SKIP_SKILLS)"; return 0; }
+  for word in $SKIP; do
+    [[ "/$skill/" == *"/$word/"* ]] && { echo "skipped $skill (not used on this machine)"; return 0; }
   done
   return 1
 }
@@ -49,17 +77,13 @@ get() {
 # Bash reads a script while it runs. main is read whole before it starts, so the pull below
 # can rewrite this file without changing the run in progress.
 main() {
+  choose_profile "$@"
   for repo in "${REPOS[@]}"; do get "$repo"; done
 
   echo "== settings"
-  local profile="${HARNESS_PROFILE:+$MINE/claude/profiles/$HARNESS_PROFILE.json}"
-  if [[ -n "$profile" && ! -f "$profile" ]]; then
-    echo "warn: settings.json not updated: no profile $profile (HARNESS_PROFILE)" >&2
-  else
-    python3 "$MINE/scripts/update/build-settings.py" "$MINE/claude/settings.json" \
-      "$HOME/.claude/settings.json" "$HOME/.claude/.harness/settings.last.json" ${profile:+"$profile"} \
-      || echo "warn: settings.json not updated (see above)" >&2
-  fi
+  python3 "$MINE/scripts/update/build-settings.py" "$MINE/claude/settings.json" \
+    "$HOME/.claude/settings.json" "$HOME/.claude/.harness/settings.last.json" ${PROFILE:+"$PROFILES/$PROFILE.json"} \
+    || echo "warn: settings.json not updated (see above)" >&2
 
   if [[ -L "$HOME/.claude/CLAUDE.md" || ! -e "$HOME/.claude/CLAUDE.md" ]] \
     || cmp -s "$HOME/.claude/CLAUDE.md" "$MINE/claude/CLAUDE.md"; then
@@ -72,6 +96,8 @@ main() {
   echo "== link skills"
   mkdir -p "$DEST"
   names=" "
+  SKIP="${SKIP_SKILLS:-}"
+  if [[ -n "$PROFILE" && -f "$PROFILES/$PROFILE.skip-skills" ]]; then SKIP+=" $(cat "$PROFILES/$PROFILE.skip-skills")"; fi
   # A folder with SKILL.md is a skill, at any depth; a folder without one is a group.
   for repo in "${REPOS[@]}"; do
     [[ -d "$repo/skills" ]] || continue
@@ -97,4 +123,4 @@ main() {
   done
 }
 
-main
+main "$@"
