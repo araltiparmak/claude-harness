@@ -39,6 +39,8 @@
       "Read(~/.aws/cli/cache/**)",
       "Read(~/.config/gh/**)",
       "Read(~/.npmrc)",
+      "Read(~/Library/Preferences/pnpm/auth.ini)",
+      "Read(~/.config/pnpm/auth.ini)",
       "Read(~/.ssh/**)"
     ],
     "defaultMode": "auto"
@@ -167,7 +169,8 @@
   "autoMode": {
     "soft_deny": [
       "$defaults",
-      "Bash(pnpm deploy:*)"
+      "Bash(pnpm deploy:*)",
+      "Bash(npm run deploy:*)"
     ]
   }
 }

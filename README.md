@@ -34,7 +34,7 @@ flowchart LR
 
 ## The setup
 
-[`claude/settings.json`](claude/settings.json): auto mode; Terraform and Terragrunt `apply`/`destroy` (also through the `ta`, `tga` and `tg` aliases of [terminal-aliases](https://github.com/araltiparmak/terminal-aliases), which Claude's shell loads too), secrets (`.env` files but not `.env.example`, Terraform state, and the AWS, SSH, `gh` and npm logins) and large generated files denied; Opus at its default effort, with Sonnet as the fallback. The `cc-status` hooks need iTerm2; with another terminal, delete those and keep the `SessionEnd` one that adds each session to the [worklog](https://github.com/araltiparmak/worklog) ledger.
+[`claude/settings.json`](claude/settings.json): auto mode; Terraform and Terragrunt `apply`/`destroy` (also through the `ta`, `tga` and `tg` aliases of [terminal-aliases](https://github.com/araltiparmak/terminal-aliases), which Claude's shell loads too), secrets (`.env` files but not `.env.example`, Terraform state, and the AWS, SSH, `gh`, npm and pnpm logins) and large generated files denied; Opus at its default effort, with Sonnet as the fallback. The `cc-status` hooks need iTerm2; with another terminal, delete those and keep the `SessionEnd` one that adds each session to the [worklog](https://github.com/araltiparmak/worklog) ledger.
 
 ## Skills
 
@@ -108,6 +108,8 @@ Machines can differ. Set `HARNESS_PROFILE` in the shell file of that machine onl
 - `export HARNESS_PROFILE=home`: [`home.json`](claude/profiles/home.json) puts quality first. It runs Opus at high effort and leaves the compaction window at Claude Code's default. The entry names the Opus version, so change it when `opus` moves to a new one.
 
 Without the variable, the next run takes the profile out again.
+
+[`claude/CLAUDE.md`](claude/CLAUDE.md) reads the same variable: a new project uses npm on `work` and pnpm elsewhere. In an existing repo, its lockfile or `packageManager` field decides.
 
 To leave skills off a machine, set `SKIP_SKILLS` to group or skill names separated by spaces, for example `export SKIP_SKILLS="dev slides"` in the same file. A `~/.zshrc` that comes from a dotfiles repo would set it on every machine. `update.sh` then links none of them, removes their old links, and prints a `skipped` line for each.
 
