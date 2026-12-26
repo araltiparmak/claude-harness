@@ -5,9 +5,9 @@ description: Recommends the default stack for a new Expo + React Native + TypeSc
 
 Default stance for a new Expo + TypeScript + React Native app. These are **recommendations with rationale**: walk through them one at a time (state the recommendation and why, wait for confirmation, then move on). The user may deviate from any default; accept the first answer. Update this file when a project reveals a better default or a real exception.
 
-## 1. Package manager → npm
+## 1. Package manager → pnpm
 
-It is Expo's documented default (`create-expo-app` and the official docs assume it) and has zero friction with EAS Build. pnpm and bun still produce occasional native-module resolution quirks with Metro; yarn classic has hoisting issues with RN native deps. Pick another only if the user has a strong workflow to carry over.
+Create the app with `pnpm create expo-app`. Expo supports pnpm, and EAS Build picks it up from `pnpm-lock.yaml`. Keep the `nodeLinker: hoisted` setting that `create-expo-app` writes to `pnpm-workspace.yaml`: isolated dependencies work from SDK 54 on, but some React Native libraries still fail to build or resolve with them. Fall back to npm only when a native library does not work with pnpm.
 
 ## 2. Styling and animation → NativeWind + Reanimated
 
@@ -16,14 +16,14 @@ It is Expo's documented default (`create-expo-app` and the official docs assume 
 
 ## 3. Dev workflow → Expo Web + real device
 
-Develop on Expo Web (`npx expo start --web`) for everything that is not camera/mic-dependent; test native-sensitive screens on a physical device. Native APIs (`expo-camera`, `expo-audio`) behave differently on web (permission flow, output formats: native `.m4a` vs web `.webm`), and **simulators have no real camera**.
+Develop on Expo Web (`pnpm expo start --web`) for everything that is not camera/mic-dependent; test native-sensitive screens on a physical device. Native APIs (`expo-camera`, `expo-audio`) behave differently on web (permission flow, output formats: native `.m4a` vs web `.webm`), and **simulators have no real camera**.
 
 ### Expo Go vs development build
 
 The most volatile fact in this file: **check the Expo changelog and `expo.dev/go` at the time of asking.** The state as of August 2026, to show the shape of the tradeoff:
 
 - Expo publishes a separate Expo Go build per SDK. On **Android** any SDK's APK can be sideloaded for free (`expo.dev/go?sdkVersion=<N>&platform=android&device=true`, the `expo-go-releases` GitHub releases, or Expo Orbit).
-- On a **physical iOS device** you get what the App Store build supports (SDK 54 as of May 2026); current docs say installing other versions needs an Apple Developer Program membership via `npx eas-cli go` + TestFlight. Sources conflict on the free App Store route, so have the user check the App Store.
+- On a **physical iOS device** you get what the App Store build supports (SDK 54 as of May 2026); current docs say installing other versions needs an Apple Developer Program membership via `pnpm dlx eas-cli go` + TestFlight. Sources conflict on the free App Store route, so have the user check the App Store.
 - The iOS **Simulator** runs other Expo Go versions for free, but has no camera.
 
 How to steer:
