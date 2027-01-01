@@ -25,7 +25,7 @@ const targets = [
   { name: 'package.json deploy script', found: scripts.deploy, cli: ['pnpm'], deploy: ['run', 'deploy'] },
   { name: 'Cloudflare Workers', found: existsSync('cloudflare.config.ts'), cli: ['cf'], local: ['pnpm', 'exec', 'cf'],
     deploy: ['deploy'], whoami: ['auth', 'whoami'], signIn: 'not signed in to Cloudflare, or the cf CLI is missing. Run: cf auth login' },
-  { name: 'Vercel', found: ['vercel.json', 'vercel.ts', '.vercel'].some(existsSync), cli: ['vercel'], local: ['npx', 'vercel'],
+  { name: 'Vercel', found: ['vercel.json', 'vercel.ts', '.vercel'].some((file) => existsSync(file)), cli: ['vercel'], local: ['npx', 'vercel'],
     deploy: ['deploy', '--prod', '--yes'], whoami: ['whoami'], signIn: 'not signed in to Vercel. Run: vercel login' },
 ]
 const target = targets.find((t) => t.found)
